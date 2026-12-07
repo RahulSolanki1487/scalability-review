@@ -1,0 +1,17 @@
+{
+  "peak_rps": 400,
+  "peak_concurrent_users": 2000,
+  "growth_multiplier": 10,
+  "horizon_months": 12,
+  "data_rows_now": 5000000,
+  "data_growth_per_month": 2000000,
+  "cloud": "azure",
+  "team_size": 3,
+  "monthly_budget_usd": 2000,
+  "traffic_shape": "steady",
+  "workload": "read_heavy",
+  "p95_latency_s": 0.2,
+  "rps_per_instance": 200,
+  "db_pool_size_per_instance": 10,
+  "db_max_connections": 400
+}

@@ -1,0 +1,1 @@
+{ "name": "fixture-node-api", "dependencies": { "express": "^4.19.0", "express-session": "^1.18.0", "pg": "^8.11.0", "lodash": "^4.17.21" } }

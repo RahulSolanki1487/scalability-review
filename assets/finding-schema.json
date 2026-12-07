@@ -1,0 +1,27 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Scalability finding",
+  "type": "object",
+  "required": ["id", "title", "layer", "evidence", "why_it_matters", "impact", "effort", "urgency", "confidence", "recommendation", "verify"],
+  "properties": {
+    "id": {"type": "string", "description": "Stable id such as DATA-03"},
+    "title": {"type": "string"},
+    "layer": {"enum": ["app", "data", "infra", "resilience", "observability", "frontend"]},
+    "evidence": {
+      "type": "array", "minItems": 1,
+      "items": {"type": "object", "required": ["file", "lines"],
+                "properties": {"file": {"type": "string"}, "lines": {"type": "string"}, "note": {"type": "string"}}}
+    },
+    "why_it_matters": {"type": "string", "description": "Tie to the stated load and growth numbers"},
+    "breaks_at": {"type": "string", "description": "Estimated load where it fails, or 'unknown, measure'"},
+    "impact": {"type": "integer", "minimum": 1, "maximum": 5},
+    "effort": {"type": "integer", "minimum": 1, "maximum": 5},
+    "urgency": {"enum": ["now", "before_3x", "before_target"]},
+    "confidence": {"enum": ["high", "medium", "low"]},
+    "fits_constraints": {"type": "boolean"},
+    "bucket": {"enum": ["fix_now", "plan_next", "watch"], "description": "Optional; computed from scoring.md when absent"},
+    "recommendation": {"type": "string"},
+    "patch": {"type": "string", "description": "Relative path to a suggested diff, quick wins only"},
+    "verify": {"type": "string", "description": "Test or metric that proves the fix worked"}
+  }
+}

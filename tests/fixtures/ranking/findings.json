@@ -1,0 +1,8 @@
+[
+  {"id":"DATA-02","title":"Pool at defaults","layer":"data","evidence":[{"file":"a.yml","lines":"1"}],
+   "why_it_matters":"x","impact":3,"effort":1,"urgency":"before_3x","confidence":"low",
+   "recommendation":"r","verify":"v"},
+  {"id":"DATA-01","title":"Unbounded list","layer":"data","evidence":[{"file":"b.java","lines":"1"}],
+   "why_it_matters":"x","impact":5,"effort":2,"urgency":"now","confidence":"medium",
+   "recommendation":"r","verify":"v"}
+]
