@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.1.4
+- SKILL.md: step 1 asks which table the row count refers to (`data_rows_table`), says only traffic_shape and workload may be defaulted silently, and requires every default or assumption to be written to notes.md; the output folder section tells the reviewer to warn the user about the untracked `scalability-review/` folder and suggest `.gitignore` or `.git/info/exclude`; step 5 states the id-prefix to layer mapping.
+- render_report.py: rejects a finding whose id prefix (APP, DATA, INFRA, RES, OBS, FE) does not match its layer. finding-schema.json documents the mapping.
+- Tests: mismatch rejection and three SKILL.md wording checks.
+
 ## 0.1.3
 - capacity.py: flags are now advisory objects `{status, reason}` with status `not_needed`, `candidate` or `recommended`, instead of booleans. `needs_queue` is a candidate until `has_deferrable_work` is set (it used to default to true and fired on RPS alone); `needs_read_replica` and `needs_cache` stay candidates and the reason says to try paging, indexes and caching first (and notes a small team). Found when a CRUD demo with no background work was told it needed a queue and a read replica.
 - capacity.py: default headroom for spiky traffic is 50% (was 100%, which silently doubled the target); steady stays 30%. A default is announced in `notes`, recorded as `inputs.headroom_source`, and marked "(default, confirm with the user)" in the report.

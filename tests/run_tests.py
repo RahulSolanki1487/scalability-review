@@ -95,6 +95,18 @@ with tempfile.TemporaryDirectory() as rd:
     top = rmd.split("## Top findings")[1].split("## Fix now")[0]
     check("ranking: fix_now impact-5 beats watch impact/effort-3 ratio", top.index("DATA-01") < top.index("DATA-02"))
 
+with tempfile.TemporaryDirectory() as bd:
+    bad = json.load(open(os.path.join(rank, "findings.json"), encoding="utf-8"))
+    bad[0]["id"], bad[0]["layer"] = "DATA-04", "app"
+    with open(os.path.join(bd, "findings.json"), "w", encoding="utf-8") as fh:
+        json.dump(bad, fh)
+    r = subprocess.run([PY, os.path.join(ROOT, "scripts", "render_report.py"), bd], capture_output=True, text=True)
+    check("render rejects an id prefix that does not match the layer", r.returncode != 0 and "prefix" in r.stderr)
+
+skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
+check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
+check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)
+
 with tempfile.TemporaryDirectory() as d:
     for n in ["params.json", "findings.json"]:
         with open(os.path.join(ROOT, "examples", n), encoding="utf-8") as src, open(os.path.join(d, n), "w", encoding="utf-8") as dst:
