@@ -20,6 +20,8 @@ If any input is missing, ask for all missing ones in one message, offer defaults
 | data_rows_now, data_growth_per_month | ask; if unknown, say data checks are lower confidence |
 | cloud | azure, aws or selfhosted (ask) |
 | team_size, monthly_budget_usd | ask; they filter recommendations |
+| headroom | ask; default 0.5 for spiky traffic, 0.3 for steady. It multiplies the target (RPS x growth x (1 + headroom)) |
+| has_deferrable_work | unknown until you read the code; set true or false in params.json after step 2 or 4, then re-run capacity.py |
 | traffic_shape | spiky |
 | workload | read_heavy |
 
@@ -33,7 +35,7 @@ Load only the references that match: `references/stack-*.md` for detected stacks
 
 ## 3. Compute targets
 
-Run `python scripts/capacity.py scalability-review/params.json > scalability-review/capacity.json`. Use these numbers when judging every finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
+Run `python scripts/capacity.py scalability-review/params.json > scalability-review/capacity.json`. Use these numbers when judging every finding. `flags` are advisory: a `candidate` needs confirmation in the code or against team size and budget before it becomes a finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
 
 ## 4. Check the code
 

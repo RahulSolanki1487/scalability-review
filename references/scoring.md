@@ -35,6 +35,10 @@ Sort by bucket first (fix_now, plan_next, watch), then impact / effort (higher f
 
 These are heuristics. Label them as such in the report.
 
+`capacity.json` reports each flag as `{status, reason}`: `not_needed` (threshold not met), `candidate` (threshold met, but the code or the constraints must confirm it: a queue needs deferrable work, a cache needs repeated identical reads, a read replica should come after paging and caching and must fit team_size and budget) or `recommended`. Only recommend a candidate in a finding after you confirm it in code.
+
+Headroom is a multiplier on top of growth. Defaults: 50% for spiky traffic, 30% for steady. Ask the user and show the value in the report.
+
 ## Guardrails
 
 - Do not recommend microservices, sharding or a distributed database unless the numbers demand it.

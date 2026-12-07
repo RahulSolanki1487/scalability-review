@@ -25,6 +25,30 @@ check("instances = ceil(5200/200) = 26", t["instances_needed"] == 26)
 check("rows at horizon = 29,000,000", t["rows_at_horizon"] == 29_000_000)
 check("per-instance verified so nothing flagged unverified", cap["unverified"] == [])
 
+def cap_for(**params):
+    with tempfile.TemporaryDirectory() as td:
+        path = os.path.join(td, "params.json")
+        with open(path, "w", encoding="utf-8") as fh:
+            json.dump(params, fh)
+        return json.loads(run(os.path.join(ROOT, "scripts", "capacity.py"), path))
+
+
+base = dict(peak_rps=100, growth_multiplier=10, workload="read_heavy", rps_per_instance=100)
+c = cap_for(traffic_shape="spiky", **base)
+check("headroom: spiky default is 50% (target 1500)", c["targets"]["target_rps"] == 1500.0 and c["inputs"]["headroom_source"] == "default")
+check("headroom: default is announced in notes", any("headroom not given" in n for n in c["notes"]))
+c = cap_for(traffic_shape="spiky", headroom=0.2, **base)
+check("headroom: given value is used and not flagged", c["targets"]["target_rps"] == 1200.0 and c["inputs"]["headroom_source"] == "given"
+      and not any("headroom not given" in n for n in c["notes"]))
+check("flags: queue is a candidate when deferrable work is unknown", cap_for(traffic_shape="spiky", **base)["flags"]["needs_queue"]["status"] == "candidate")
+check("flags: queue is recommended when deferrable work is confirmed", cap_for(has_deferrable_work=True, **base)["flags"]["needs_queue"]["status"] == "recommended")
+check("flags: queue is not_needed when there is no deferrable work", cap_for(has_deferrable_work=False, **base)["flags"]["needs_queue"]["status"] == "not_needed")
+rr = cap_for(team_size=1, **base)["flags"]["needs_read_replica"]
+check("flags: read replica is only a candidate and says to try paging and caching first", rr["status"] == "candidate" and "paging" in rr["reason"] and "small team" in rr["reason"])
+check("flags: autoscaling is recommended for 10x growth", cap_for(**base)["flags"]["needs_autoscaling"]["status"] == "recommended")
+small = cap_for(peak_rps=10, growth_multiplier=1, traffic_shape="steady")["flags"]
+check("flags: a small steady workload flags nothing", all(v["status"] == "not_needed" for v in small.values()))
+
 inv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), fixture))
 check("inventory detects node", "node" in inv["stacks"])
 check("inventory flags missing queue", any("queue" in h for h in inv["absence_hints"]))
@@ -81,6 +105,7 @@ with tempfile.TemporaryDirectory() as d:
     md = open(os.path.join(d, "scalability-report.md"), encoding="utf-8").read()
     html = open(os.path.join(d, "scalability-report.html"), encoding="utf-8").read()
     check("markdown has Fix now bucket", "## Fix now" in md)
+    check("markdown shows advisory flags and marks default headroom", "Capacity flags (advisory" in md and "headroom (default" in md)
     check("markdown ranks DATA-01 or APP-01 first", md.index("DATA-01") < md.index("INFRA-01"))
     check("html has diagram and no unreplaced placeholders", "<svg" in html and "{{" not in html)
 
