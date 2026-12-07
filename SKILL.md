@@ -37,7 +37,7 @@ Run `python scripts/capacity.py scalability-review/params.json > scalability-rev
 
 ## 4. Check the code
 
-Run `python scripts/scan_signals.py <repo> > scalability-review/signals.json` for candidate hits. Test code is skipped (the output has `skipped_test_files`; mention it in the coverage notes). A hit is only a candidate. Read the code, keep it only if the code confirms it and the targets make it matter (an N+1 on an admin page used 20 times a day is noise; the same pattern on a route that must serve 400 RPS is critical).
+Run `python scripts/scan_signals.py <repo> > scalability-review/signals.json` for candidate hits. It also reads `application*.yml/.properties` and `logback*.xml`, and `inventory.json` has a `spring` block plus absence hints for missing pool, open-in-view and management settings. Test code is skipped (the output has `skipped_test_files`; mention it in the coverage notes). A hit is only a candidate. Read the code, keep it only if the code confirms it and the targets make it matter (an N+1 on an admin page used 20 times a day is noise; the same pattern on a route that must serve 400 RPS is critical).
 
 Work through, in order: `references/principles.md`, `app-layer.md`, `data-layer.md`, `infra.md`, `resilience.md`, `observability.md`. Check what the scanner cannot see too (missing autoscaling, no queue, single instance).
 
