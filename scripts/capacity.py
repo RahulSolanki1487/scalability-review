@@ -1,7 +1,10 @@
 #!/usr/bin/env python3
 """Turn traffic and growth parameters into capacity targets.
 
-Usage: python capacity.py params.json > capacity.json
+Usage: python capacity.py params.json [infrastructure.json] > capacity.json
+With an infrastructure file, measured RPS per instance, p95 latency and the database connection
+limit replace guesses (and say so in notes), current instances give a gap to the target, and
+components that already exist (cache, queue, replicas, autoscale) are not recommended again.
 Stdlib only. All outputs are rules of thumb; figures that depend on the
 per-instance RPS guess are marked unverified until you measure it.
 """
@@ -9,17 +12,45 @@ import json
 import math
 import sys
 
+from infra_inputs import load_infrastructure, value
+
+# (flag, infrastructure path, predicate on its value, reason). Existing infrastructure retires a recommendation.
+EXISTING = [
+    ("needs_cache", "cache.present", lambda v: v is True, "A shared cache already exists; check it is used on the hot reads."),
+    ("needs_queue", "queue.present", lambda v: v is True, "A queue already exists; check deferrable work uses it."),
+    ("needs_read_replica", "database.read_replicas", lambda v: bool(v), "Read replicas already exist; check reads are routed to them."),
+    ("needs_autoscaling", "compute.autoscale.enabled", lambda v: v is True, "Autoscaling is already enabled; verify the rules and the scale-out time against spike length."),
+]
+# (params key, infrastructure path): the measured value wins over params.json
+MEASURED = [("rps_per_instance", "measured.rps_per_instance"), ("p95_latency_s", "measured.p95_latency_s"),
+            ("db_max_connections", "database.max_connections")]
+
 
 def num(params, key, default=None):
     value = params.get(key, default)
     return default if value is None else float(value)
 
 
-def main(path):
+def apply_infrastructure(p, infra, notes):
+    """Copy measured infrastructure values into params; note any that replace a different params value."""
+    p = dict(p)
+    for key, path in MEASURED:
+        v = value(infra, path)
+        if v is None:
+            continue
+        if p.get(key) is not None and float(p[key]) != float(v):
+            notes.append(f"{key}: infrastructure file says {v}, params.json says {p[key]}; using the infrastructure file")
+        p[key] = v
+    return p
+
+
+def main(path, infra_path=None):
     with open(path, encoding="utf-8") as f:
         p = json.load(f)
 
     notes = []
+    infra = load_infrastructure(infra_path) if infra_path else {}
+    p = apply_infrastructure(p, infra, notes)
     spiky = str(p.get("traffic_shape", "spiky")).lower() == "spiky"
     workload = str(p.get("workload", "read_heavy")).lower()
 
@@ -101,6 +132,19 @@ def main(path):
     }
     if deferrable is False and flags["needs_queue"]["status"] == "candidate":
         flags["needs_queue"] = flag("not_needed", "Target above 500 RPS, but the repo has no deferrable work.")
+    for name, ipath, applies, reason in EXISTING:
+        if flags[name]["status"] != "not_needed" and applies(value(infra, ipath)):
+            flags[name] = flag("not_needed", reason)
+
+    current = None
+    now = value(infra, "compute.instances")
+    if now is not None:
+        current = {"instances": now, "instances_gap": instances - int(now),
+                   "capacity_rps_now": round(now * per_instance, 1), "verified": per_instance_verified}
+    cost = value(infra, "measured.monthly_cost_usd")
+    budget = p.get("monthly_budget_usd")
+    if cost is not None and budget is not None:
+        notes.append(f"current cost ${cost:,.0f} of ${float(budget):,.0f} monthly budget; scaling to the target must fit the remaining ${float(budget) - cost:,.0f}")
 
     out = {
         "inputs": {"peak_rps": peak_rps, "growth_multiplier": growth, "headroom": headroom,
@@ -115,6 +159,8 @@ def main(path):
         },
         "unverified": [] if per_instance_verified else ["instances_needed", "db_connections"],
         "flags": flags,
+        "infrastructure_used": bool(infra),
+        "current": current,
         "notes": notes,
         "disclaimer": "Thresholds are rules of thumb. Calibrate with load tests.",
     }
@@ -123,6 +169,6 @@ def main(path):
 
 
 if __name__ == "__main__":
-    if len(sys.argv) != 2:
+    if len(sys.argv) not in (2, 3):
         sys.exit(__doc__)
-    main(sys.argv[1])
+    main(*sys.argv[1:])

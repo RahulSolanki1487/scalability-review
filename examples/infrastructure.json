@@ -1,0 +1,25 @@
+{
+  "compute": {
+    "service": "app_service",
+    "sku": "P1v3",
+    "instances": 2,
+    "autoscale": {"enabled": true, "min": 2, "max": 6}
+  },
+  "database": {
+    "engine": "postgres",
+    "service": "flexible_server",
+    "sku": "GeneralPurpose D2ds_v4",
+    "max_connections": 400,
+    "read_replicas": 0,
+    "pooler": "none"
+  },
+  "cache": {"present": false},
+  "queue": {"present": true, "service": "service_bus"},
+  "cdn": {"present": false},
+  "measured": {
+    "rps_per_instance": 150,
+    "p95_latency_s": 0.25,
+    "cpu_percent_at_peak": 70,
+    "monthly_cost_usd": 450
+  }
+}

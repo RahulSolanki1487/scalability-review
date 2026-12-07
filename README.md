@@ -6,9 +6,9 @@ Status: early draft (see [CHANGELOG.md](CHANGELOG.md)). Validated on a Spring Bo
 
 ## What it does
 
-1. **Asks for the numbers first:** peak RPS or users, growth multiplier and horizon, data size and growth, cloud, team size, budget, traffic shape, headroom. It does not scan before it has them.
+1. **Asks for the numbers first:** peak RPS or users, growth multiplier and horizon, data size and growth, cloud, team size, budget, traffic shape, headroom. It also asks about the infrastructure that is deployed today (compute, database, cache, queue, CDN, measured numbers), or reads it from an `infrastructure.json` file and asks only for what is missing. It does not scan before it has them.
 2. **Discovers the repo:** stacks, datastores, queues, caches, deploy files, busiest routes, and runtime and image versions to check for support status.
-3. **Computes targets:** target RPS, instances, DB connections and rows at the horizon. Figures that depend on a guessed per-instance RPS are marked unverified. Capacity flags (queue, cache, read replica, autoscaling) are advisory: a candidate must be confirmed in the code before it becomes a finding.
+3. **Computes targets:** target RPS, instances, DB connections and rows at the horizon. Figures that depend on a guessed per-instance RPS are marked unverified; measured values from `infrastructure.json` replace the guesses and show the gap between today's instances and the target. If the file disagrees with the repo (for example it claims a cache the code does not use), the skill asks you which is correct. Capacity flags (queue, cache, read replica, autoscaling) are advisory: a candidate must be confirmed in the code before it becomes a finding.
 4. **Scans for candidates:** anti-patterns such as unbounded queries, N+1 loops, blocking calls, in-memory state, unpooled connections, per-request logging, open-in-view, eager fetch, and deprecated or `:latest` images. Test code is skipped. Every hit is a candidate that the reviewer confirms by reading the code.
 5. **Scores and reports:** each finding gets impact, effort, urgency and confidence, is sorted into fix now, plan next or watch, and rendered as Markdown and HTML with a load-test plan and coverage notes.
 
@@ -34,16 +34,18 @@ Then ask Claude something like "review this repo for scalability" or "can this a
 | --- | --- |
 | `SKILL.md` | The workflow Claude follows |
 | `references/` | Checklists (principles, app, data, infra, resilience, observability), stack notes (Node, Python, .NET/Java, frontend), cloud notes (Azure, AWS, self-hosted) and the scoring rubric |
-| `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py` (Python 3, standard library only) |
+| `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py`, `infra_inputs.py`, `infra_compare.py` (Python 3, standard library only) |
 | `assets/` | Finding schema and HTML report template |
-| `examples/` | Sample `params.json` and `findings.json` |
+| `examples/` | Sample `params.json`, `infrastructure.json` and `findings.json`, plus a full [sample review](examples/sample-review/) |
 | `tests/` | `run_tests.py` and fixture repos |
 
 ## Run the scripts by hand
 
 ```
 python scripts/inventory.py <repo> > inventory.json
-python scripts/capacity.py params.json > capacity.json
+python scripts/infra_inputs.py infrastructure.json azure   # lists unanswered infrastructure questions
+python scripts/capacity.py params.json [infrastructure.json] > capacity.json
+python scripts/infra_compare.py inventory.json infrastructure.json   # file vs repo mismatches
 python scripts/scan_signals.py <repo> > signals.json
 python scripts/render_report.py <review-folder>   # needs findings.json
 ```
