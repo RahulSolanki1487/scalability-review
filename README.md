@@ -2,7 +2,7 @@
 
 A Claude skill that reviews a code repository for scalability. You give it your traffic and growth targets; it reads the repo and returns a ranked list of fixes, each with file and line evidence, why it matters at your load, a recommendation and a way to verify it.
 
-Status: early draft (see [CHANGELOG.md](CHANGELOG.md)). Validated on a Spring Boot and React repo, with fixtures for Node and Java.
+Status: early draft, version 0.2.0 (see [CHANGELOG.md](CHANGELOG.md)). Validated on one Spring Boot and React repo, with fixtures for Node and Java. Python and .NET checks are guidance only so far, without tested scanner patterns.
 
 ## What it does
 
@@ -17,6 +17,26 @@ It prefers caching, indexes, pooling, queues and scaling out before microservice
 ## Example output
 
 See [examples/sample-review/](examples/sample-review/): a full report ([Markdown](examples/sample-review/scalability-report.md) and HTML) from a real run on a small Spring Boot and React app, with the inputs, capacity numbers, scored findings and coverage notes. Start there to see what you get.
+
+## Infrastructure inputs
+
+Recommendations improve when the skill knows what is actually deployed. Give it a file, answer its questions, or both (it asks only for what the file leaves out):
+
+```json
+{
+  "compute":  {"service": "app_service", "sku": "P1v3", "instances": 2, "autoscale": {"enabled": true, "min": 2, "max": 6}},
+  "database": {"engine": "postgres", "max_connections": 400, "read_replicas": 0, "pooler": "none"},
+  "cache": {"present": false}, "queue": {"present": true, "service": "service_bus"}, "cdn": {"present": false},
+  "measured": {"rps_per_instance": 150, "p95_latency_s": 0.25, "monthly_cost_usd": 450}
+}
+```
+
+- A missing key means "not asked yet"; `null` means "unknown" and is not asked again.
+- Measured values replace guesses, so capacity figures stop being marked unverified, and the report shows today's instances against the target.
+- Components that already exist are not recommended again.
+- If the file and the repo disagree, the skill asks you which is correct. It does not decide for you.
+
+Full field list: [references/infrastructure-inputs.md](references/infrastructure-inputs.md). Example: [examples/infrastructure.json](examples/infrastructure.json).
 
 ## Install
 
@@ -56,7 +76,7 @@ python scripts/render_report.py <review-folder>   # needs findings.json
 python tests/run_tests.py
 ```
 
-Planted-problem fixtures must be found, well-configured fixtures must produce no hits, and the capacity math, ranking and report rendering are checked.
+Planted-problem fixtures must be found, well-configured fixtures must produce no hits, and the capacity math, infrastructure inputs, ranking and report rendering are checked. The committed sample review must match what the renderer produces.
 
 ## Limits
 
