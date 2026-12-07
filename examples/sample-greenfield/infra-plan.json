@@ -1,0 +1,569 @@
+{
+  "mode": "greenfield",
+  "inputs": {
+    "ops_capacity": "low",
+    "ops_capacity_source": "given",
+    "vendor_preference": "none",
+    "region": "Western Europe",
+    "compliance": "GDPR",
+    "team_size": 1,
+    "database_engine": "postgres",
+    "has_frontend": true
+  },
+  "stages": [
+    {
+      "name": "Launch",
+      "growth_multiplier": 1.0,
+      "target_rps": 30.0,
+      "instances": 2,
+      "db_connections": 20,
+      "verified": false,
+      "components": [
+        {
+          "component": "compute",
+          "status": "include",
+          "why": "At least 2 instances; autoscaling: Spiky traffic or growth of 3x or more."
+        },
+        {
+          "component": "database",
+          "status": "include",
+          "why": "Managed where operations capacity is low; scale the tier up before adding replicas."
+        },
+        {
+          "component": "observability",
+          "status": "include",
+          "why": "Without metrics and a load test every capacity figure stays unverified."
+        },
+        {
+          "component": "cache",
+          "status": "not_yet",
+          "why": "Target is at or below 200 RPS."
+        },
+        {
+          "component": "queue",
+          "status": "not_yet",
+          "why": "Target is at or below 500 RPS."
+        },
+        {
+          "component": "cdn",
+          "status": "consider",
+          "why": "Static assets served by a CDN offload the app; at launch only if users are spread across regions."
+        },
+        {
+          "component": "database_replica",
+          "status": "not_yet",
+          "why": "Below 1,000 RPS or not read-heavy."
+        }
+      ],
+      "move_up_when": "Load test on the current setup shows p95 above your goal (0.2s) or errors rising at 30.0 RPS."
+    },
+    {
+      "name": "Growth",
+      "growth_multiplier": 3.0,
+      "target_rps": 90.0,
+      "instances": 2,
+      "db_connections": 20,
+      "verified": false,
+      "components": [
+        {
+          "component": "compute",
+          "status": "include",
+          "why": "At least 2 instances; autoscaling: Spiky traffic or growth of 3x or more."
+        },
+        {
+          "component": "database",
+          "status": "include",
+          "why": "Managed where operations capacity is low; scale the tier up before adding replicas."
+        },
+        {
+          "component": "observability",
+          "status": "include",
+          "why": "Without metrics and a load test every capacity figure stays unverified."
+        },
+        {
+          "component": "cache",
+          "status": "not_yet",
+          "why": "Target is at or below 200 RPS."
+        },
+        {
+          "component": "queue",
+          "status": "not_yet",
+          "why": "Target is at or below 500 RPS."
+        },
+        {
+          "component": "cdn",
+          "status": "include",
+          "why": "Static assets served by a CDN offload the app; at launch only if users are spread across regions."
+        },
+        {
+          "component": "database_replica",
+          "status": "not_yet",
+          "why": "Below 1,000 RPS or not read-heavy."
+        }
+      ],
+      "move_up_when": "Load test on the current setup shows p95 above your goal (0.2s) or errors rising at 90.0 RPS."
+    },
+    {
+      "name": "Target",
+      "growth_multiplier": 20.0,
+      "target_rps": 600.0,
+      "instances": 6,
+      "db_connections": 60,
+      "verified": false,
+      "components": [
+        {
+          "component": "compute",
+          "status": "include",
+          "why": "At least 2 instances; autoscaling: Spiky traffic or growth of 3x or more."
+        },
+        {
+          "component": "database",
+          "status": "include",
+          "why": "Managed where operations capacity is low; scale the tier up before adding replicas."
+        },
+        {
+          "component": "observability",
+          "status": "include",
+          "why": "Without metrics and a load test every capacity figure stays unverified."
+        },
+        {
+          "component": "cache",
+          "status": "consider",
+          "why": "Target above 200 RPS. Recommend only if hot endpoints repeat identical reads; confirm in code."
+        },
+        {
+          "component": "queue",
+          "status": "include",
+          "why": "Target above 500 RPS and deferrable work (email, reports, file processing, webhooks) is confirmed."
+        },
+        {
+          "component": "cdn",
+          "status": "include",
+          "why": "Static assets served by a CDN offload the app; at launch only if users are spread across regions."
+        },
+        {
+          "component": "database_replica",
+          "status": "not_yet",
+          "why": "Below 1,000 RPS or not read-heavy."
+        }
+      ],
+      "move_up_when": "This is the planned end state; keep re-measuring as traffic grows."
+    }
+  ],
+  "components": {
+    "compute": {
+      "label": "App hosting",
+      "clouds": {
+        "azure": {
+          "primary": {
+            "service": "Azure App Service (Linux)",
+            "ops": "low",
+            "cost_drivers": [
+              "plan SKU",
+              "instance count"
+            ],
+            "notes": "Deploy code or a container; scale out by instance count with autoscale rules; deployment slots for safe releases."
+          },
+          "also": [
+            {
+              "service": "Azure Container Apps",
+              "ops": "low",
+              "cost_drivers": [
+                "vCPU and memory per replica",
+                "replica count",
+                "requests"
+              ],
+              "notes": "Containers with HTTP and queue-based scale rules (KEDA); can scale to zero for quiet periods."
+            }
+          ],
+          "avoid": [
+            {
+              "service": "Azure Kubernetes Service (AKS)",
+              "why": "needs high operations capacity; yours is low"
+            }
+          ]
+        },
+        "aws": {
+          "primary": {
+            "service": "AWS Elastic Beanstalk",
+            "ops": "low",
+            "cost_drivers": [
+              "instance type",
+              "instance count",
+              "load balancer"
+            ],
+            "notes": "Upload the app; it provisions instances, load balancer and autoscaling, which you can still inspect."
+          },
+          "also": [],
+          "avoid": [
+            {
+              "service": "Amazon ECS on AWS Fargate",
+              "why": "needs medium operations capacity; yours is low"
+            },
+            {
+              "service": "Amazon EKS",
+              "why": "needs high operations capacity; yours is low"
+            }
+          ]
+        },
+        "selfhosted": {
+          "primary": {
+            "service": "Single VPS with Docker Compose",
+            "ops": "low",
+            "single_point_of_failure": true,
+            "cost_drivers": [
+              "VPS size"
+            ],
+            "notes": "Cheapest start but one machine is a single point of failure; acceptable only before availability matters."
+          },
+          "also": [],
+          "avoid": [
+            {
+              "service": "Two or more VMs behind a load balancer or reverse proxy (Docker Compose per VM)",
+              "why": "needs medium operations capacity; yours is low"
+            },
+            {
+              "service": "Kubernetes you run yourself (for example k3s)",
+              "why": "needs high operations capacity; yours is low"
+            }
+          ]
+        }
+      }
+    },
+    "database": {
+      "label": "Database",
+      "clouds": {
+        "azure": {
+          "primary": {
+            "service": "Azure Database for PostgreSQL Flexible Server",
+            "ops": "low",
+            "engines": [
+              "postgres"
+            ],
+            "cost_drivers": [
+              "compute tier",
+              "storage",
+              "high availability",
+              "backup retention"
+            ],
+            "notes": "Managed backups and patching; built-in connection pooling option; scale the tier up before adding replicas."
+          },
+          "also": [],
+          "avoid": [
+            {
+              "service": "Azure Database for MySQL Flexible Server",
+              "why": "does not support postgres"
+            },
+            {
+              "service": "Azure SQL Database",
+              "why": "does not support postgres"
+            },
+            {
+              "service": "Azure Cosmos DB",
+              "why": "does not support postgres"
+            }
+          ]
+        },
+        "aws": {
+          "primary": {
+            "service": "Amazon RDS",
+            "ops": "low",
+            "engines": [
+              "postgres",
+              "mysql",
+              "sqlserver"
+            ],
+            "cost_drivers": [
+              "instance class",
+              "storage",
+              "Multi-AZ",
+              "backup retention"
+            ],
+            "notes": "Managed backups and patching; RDS Proxy can pool connections; read replicas when measured."
+          },
+          "also": [],
+          "avoid": [
+            {
+              "service": "Amazon Aurora",
+              "why": "needs medium operations capacity; yours is low"
+            },
+            {
+              "service": "Amazon DynamoDB",
+              "why": "does not support postgres"
+            }
+          ]
+        },
+        "selfhosted": {
+          "primary": null,
+          "also": [],
+          "avoid": [
+            {
+              "service": "PostgreSQL or MySQL you run yourself on a VM",
+              "why": "needs high operations capacity; yours is low"
+            }
+          ],
+          "closest": {
+            "service": "PostgreSQL or MySQL you run yourself on a VM",
+            "ops": "high",
+            "cost_drivers": [
+              "VM size and disk",
+              "backup storage",
+              "your time"
+            ],
+            "notes": "You own patching, backups, restore tests and failover. For a team of one this is usually the largest hidden cost; a managed database from any provider is safer even if the rest is self-hosted."
+          }
+        }
+      }
+    },
+    "cache": {
+      "label": "Shared cache",
+      "clouds": {
+        "azure": {
+          "primary": {
+            "service": "Azure Managed Redis or Azure Cache for Redis (confirm which is current)",
+            "ops": "low",
+            "cost_drivers": [
+              "tier and memory",
+              "replication"
+            ],
+            "notes": "Add only after HTTP caching and paging, when the database is still the bottleneck."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "aws": {
+          "primary": {
+            "service": "Amazon ElastiCache (Redis OSS or Valkey)",
+            "ops": "low",
+            "cost_drivers": [
+              "node type",
+              "node count",
+              "replication"
+            ],
+            "notes": "Add only when measurements show repeated reads hitting the database."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "selfhosted": {
+          "primary": null,
+          "also": [],
+          "avoid": [
+            {
+              "service": "Redis or Valkey on a separate VM or container",
+              "why": "needs medium operations capacity; yours is low"
+            }
+          ],
+          "closest": {
+            "service": "Redis or Valkey on a separate VM or container",
+            "ops": "medium",
+            "cost_drivers": [
+              "memory",
+              "your time"
+            ],
+            "notes": "Set memory limits and persistence deliberately."
+          }
+        }
+      }
+    },
+    "queue": {
+      "label": "Queue or job broker",
+      "clouds": {
+        "azure": {
+          "primary": {
+            "service": "Azure Service Bus",
+            "ops": "low",
+            "cost_drivers": [
+              "tier",
+              "operations"
+            ],
+            "notes": "Dead-letter queues built in; scale workers on queue length."
+          },
+          "also": [
+            {
+              "service": "Azure Queue Storage",
+              "ops": "low",
+              "cost_drivers": [
+                "storage",
+                "operations"
+              ],
+              "notes": "Simple and cheap when you do not need Service Bus features."
+            }
+          ],
+          "avoid": []
+        },
+        "aws": {
+          "primary": {
+            "service": "Amazon SQS",
+            "ops": "low",
+            "cost_drivers": [
+              "requests"
+            ],
+            "notes": "Use a dead-letter queue; scale workers on queue depth."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "selfhosted": {
+          "primary": null,
+          "also": [],
+          "avoid": [
+            {
+              "service": "RabbitMQ or a Redis-based job queue",
+              "why": "needs medium operations capacity; yours is low"
+            }
+          ],
+          "closest": {
+            "service": "RabbitMQ or a Redis-based job queue",
+            "ops": "medium",
+            "cost_drivers": [
+              "VM size",
+              "your time"
+            ],
+            "notes": "Back up or accept loss of in-flight jobs; monitor queue depth."
+          }
+        }
+      }
+    },
+    "cdn": {
+      "label": "CDN or edge for static assets",
+      "clouds": {
+        "azure": {
+          "primary": {
+            "service": "Azure Front Door (CDN and WAF)",
+            "ops": "low",
+            "cost_drivers": [
+              "base fee",
+              "data transfer",
+              "requests"
+            ],
+            "notes": "Has fixed monthly costs; check them against the budget."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "aws": {
+          "primary": {
+            "service": "Amazon CloudFront with S3 for static files",
+            "ops": "low",
+            "cost_drivers": [
+              "data transfer",
+              "requests"
+            ],
+            "notes": "Also caches cacheable API responses."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "selfhosted": {
+          "primary": {
+            "service": "Third-party CDN in front of your servers",
+            "ops": "low",
+            "cost_drivers": [
+              "plan",
+              "data transfer"
+            ],
+            "notes": "Works with any host."
+          },
+          "also": [],
+          "avoid": [
+            {
+              "service": "Reverse-proxy caching (nginx, Caddy, Varnish)",
+              "why": "needs medium operations capacity; yours is low"
+            }
+          ]
+        }
+      }
+    },
+    "observability": {
+      "label": "Monitoring and load testing",
+      "clouds": {
+        "azure": {
+          "primary": {
+            "service": "Application Insights with Azure Monitor and Azure Load Testing",
+            "ops": "low",
+            "cost_drivers": [
+              "data ingested",
+              "retention",
+              "test minutes"
+            ],
+            "notes": "Auto-instrumentation for many runtimes; set a daily data cap."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "aws": {
+          "primary": {
+            "service": "Amazon CloudWatch with AWS X-Ray or OpenTelemetry, load tests with k6",
+            "ops": "low",
+            "cost_drivers": [
+              "metrics and logs ingested",
+              "retention"
+            ],
+            "notes": "Set alarms on error rate and p95; run k6 from a separate machine."
+          },
+          "also": [],
+          "avoid": []
+        },
+        "selfhosted": {
+          "primary": null,
+          "also": [],
+          "avoid": [
+            {
+              "service": "Prometheus, Grafana and Loki (or an OpenTelemetry collector), load tests with k6",
+              "why": "needs medium operations capacity; yours is low"
+            }
+          ],
+          "closest": {
+            "service": "Prometheus, Grafana and Loki (or an OpenTelemetry collector), load tests with k6",
+            "ops": "medium",
+            "cost_drivers": [
+              "VM size",
+              "storage",
+              "your time"
+            ],
+            "notes": "Monitor from a different machine than the one being monitored."
+          }
+        }
+      }
+    }
+  },
+  "providers": {
+    "azure": {
+      "label": "Azure",
+      "fit": "Strong fit for .NET, Microsoft identity and enterprise customers; managed PaaS keeps operations low.",
+      "watch": "Several services have been renamed or replaced over time (check current names); premium tiers and Front Door carry fixed monthly costs.",
+      "preferred": false
+    },
+    "aws": {
+      "label": "AWS",
+      "fit": "Broadest range of services and regions; mature managed databases, queues and CDN.",
+      "watch": "More choices and a steeper learning curve for one person; data transfer, NAT gateways and cross-zone traffic often surprise the bill.",
+      "preferred": false
+    },
+    "selfhosted": {
+      "label": "Self-hosted / VPS",
+      "fit": "Lowest cash cost at small scale and no vendor lock-in.",
+      "watch": "You own patching, backups, failover and security. Count the team's time as a cost; a single machine is a single point of failure.",
+      "preferred": false
+    }
+  },
+  "checklist": [
+    "Health and readiness endpoints exist and the platform probes them.",
+    "At least two app instances, and no local state (sessions, uploads, in-memory cache) that breaks when an instance restarts.",
+    "Connection pool size is set explicitly so instances x pool stays under the database connection limit.",
+    "Configuration and secrets come from environment settings or a vault, never from the repository.",
+    "Database backups are on and one restore has been tested.",
+    "Logs are structured and sent to one place; alerts exist for error rate and p95 latency.",
+    "The top endpoints were load tested at the target RPS before the launch spike.",
+    "A rollback path exists (previous image or version kept and a documented way to redeploy it).",
+    "A budget alert is set on the account."
+  ],
+  "notes": [
+    "Rules of thumb, not measurements. Confirm with a load test before committing to a tier.",
+    "No prices are given. Check each option's cost drivers against current provider pricing and monthly_budget_usd.",
+    "Confirm every service named here is currently offered and not in maintenance or retirement on the provider's site; names and products change.",
+    "Budget $300 per month: compare it with the cost drivers of the chosen options at each stage.",
+    "Self-hosted / VPS: the lowest-operations compute option is a single machine, so the 2-instance minimum is not met; raise ops capacity or choose a managed platform for anything availability matters for."
+  ]
+}

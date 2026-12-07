@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.1
+- examples/sample-greenfield/: an illustrative greenfield review (hypothetical new orders API, team of one, $300 per month, GDPR) with the hosting plan, its inputs and a README. The drift test now covers both samples and the plan.
+
 ## 0.3.0
 - Greenfield mode for apps with no hosting: `compute.service: none` skips the "what runs today" questions and asks constraints instead (operations capacity, vendor preference, region, compliance). New `scripts/plan_infra.py` builds a staged plan (launch, growth, target) from the same capacity numbers, with at least 2 instances, and compares Azure, AWS and self-hosted for every component by default. Options above the team's operations capacity or not supporting the database engine are listed as "avoid" with the reason. No prices: cost drivers only.
 - `references/hosting-options.json`: the service catalog as data (providers, components, options with ops burden and cost drivers, first-deploy checklist). `references/greenfield-hosting.md` documents the flow and judgment.

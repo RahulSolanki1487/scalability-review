@@ -1,0 +1,17 @@
+{
+  "peak_rps": 20,
+  "peak_concurrent_users": 200,
+  "growth_multiplier": 20,
+  "horizon_months": 12,
+  "data_rows_now": 0,
+  "data_rows_table": "orders",
+  "data_growth_per_month": 100000,
+  "cloud": "undecided",
+  "team_size": 1,
+  "monthly_budget_usd": 300,
+  "traffic_shape": "spiky",
+  "workload": "read_heavy",
+  "has_deferrable_work": true,
+  "has_frontend": true,
+  "database_engine": "postgres"
+}

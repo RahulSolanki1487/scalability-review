@@ -1,0 +1,55 @@
+{
+  "inputs": {
+    "peak_rps": 20.0,
+    "growth_multiplier": 20.0,
+    "headroom": 0.5,
+    "headroom_source": "default",
+    "p95_latency_s": 0.2,
+    "rps_per_instance": 100.0,
+    "rps_per_instance_verified": false
+  },
+  "targets": {
+    "target_rps": 600.0,
+    "requests_in_flight": 120.0,
+    "instances_needed": 6,
+    "db_connections": 60,
+    "rows_at_horizon": 1200000
+  },
+  "unverified": [
+    "instances_needed",
+    "db_connections"
+  ],
+  "flags": {
+    "needs_read_replica": {
+      "status": "not_needed",
+      "reason": "Below 1,000 RPS or not read-heavy."
+    },
+    "needs_partitioning": {
+      "status": "not_needed",
+      "reason": "No table projected above 50,000,000 rows."
+    },
+    "needs_queue": {
+      "status": "recommended",
+      "reason": "Target above 500 RPS and deferrable work (email, reports, file processing, webhooks) is confirmed."
+    },
+    "needs_cache": {
+      "status": "candidate",
+      "reason": "Target above 200 RPS. Recommend only if hot endpoints repeat identical reads; confirm in code."
+    },
+    "needs_autoscaling": {
+      "status": "recommended",
+      "reason": "Spiky traffic or growth of 3x or more."
+    },
+    "db_connections_over_limit": {
+      "status": "not_needed",
+      "reason": "Within 80% of db_max_connections, or the limit was not given."
+    }
+  },
+  "infrastructure_used": true,
+  "current": null,
+  "notes": [
+    "headroom not given: default 50% for spiky traffic (ask the user; it multiplies the target)",
+    "rps_per_instance not given: assumed 100 (unverified, measure with a load test)"
+  ],
+  "disclaimer": "Thresholds are rules of thumb. Calibrate with load tests."
+}
