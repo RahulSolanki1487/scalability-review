@@ -143,7 +143,7 @@ def build_plan(params, infra, catalog):
                        "region": value(infra, "constraints.region"), "compliance": value(infra, "constraints.compliance"),
                        "team_size": params.get("team_size"), "database_engine": engine, "has_frontend": has_frontend},
             "stages": stages, "components": components, "providers": providers,
-            "checklist": catalog["checklist"], "notes": notes}
+            "excluded": catalog.get("excluded", []), "checklist": catalog["checklist"], "notes": notes}
 
 
 def main(params_path, infra_path=None):

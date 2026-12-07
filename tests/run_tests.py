@@ -129,6 +129,13 @@ check("catalog: every component lists all three providers with complete options"
 check("catalog: contains no prices", "$" not in open(os.path.join(ROOT, "references", "hosting-options.json"), encoding="utf-8").read())
 
 
+offered = " ".join(o["service"] for comp in catalog["components"].values() for opts in comp["options"].values() for o in opts)
+check("catalog: retired or closed services are not recommended and are listed as excluded",
+      not any(x in offered for x in ("App Runner", "Azure Cache for Redis", "Single Server", "X-Ray SDK"))
+      and {"AWS App Runner", "Azure Cache for Redis"} <= {e["service"] for e in catalog["excluded"]}
+      and all(e["why"] and e["checked"] for e in catalog["excluded"]))
+
+
 def plan_for(params_path, infra=None):
     with tempfile.TemporaryDirectory() as td:
         args = [os.path.join(ROOT, "scripts", "plan_infra.py"), params_path]
@@ -180,6 +187,7 @@ with tempfile.TemporaryDirectory() as gd:
     check("report: markdown has the hosting plan with a provider comparison table",
           "## Hosting plan (new app, no hosting yet)" in gmd and "| Component | Azure | AWS | Self-hosted |" in gmd and "First-deploy checklist" in gmd)
     check("report: html has the hosting plan and no unreplaced placeholders", "Hosting plan" in ghtml and "{{" not in ghtml)
+    check("report: the plan lists services left out on purpose", "Left out on purpose" in gmd and "AWS App Runner" in gmd and "Left out on purpose" in ghtml)
 
 inv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), fixture))
 check("inventory detects node", "node" in inv["stacks"])

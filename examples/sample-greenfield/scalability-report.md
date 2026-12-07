@@ -102,28 +102,28 @@ Operations capacity: **low** (given). Vendor preference: none. Region: Western E
 | --- | --- | --- | --- |
 | App hosting | Azure App Service (Linux) (ops low) | AWS Elastic Beanstalk (ops low) | Single VPS with Docker Compose (ops low) |
 | Database | Azure Database for PostgreSQL Flexible Server (ops low) | Amazon RDS (ops low) | nothing fits your operations capacity; closest: PostgreSQL or MySQL you run yourself on a VM (ops high) |
-| Shared cache | Azure Managed Redis or Azure Cache for Redis (confirm which is current) (ops low) | Amazon ElastiCache (Redis OSS or Valkey) (ops low) | nothing fits your operations capacity; closest: Redis or Valkey on a separate VM or container (ops medium) |
+| Shared cache | Azure Managed Redis (ops low) | Amazon ElastiCache (Valkey or Redis OSS) (ops low) | nothing fits your operations capacity; closest: Redis or Valkey on a separate VM or container (ops medium) |
 | Queue or job broker | Azure Service Bus (ops low) | Amazon SQS (ops low) | nothing fits your operations capacity; closest: RabbitMQ or a Redis-based job queue (ops medium) |
-| CDN or edge for static assets | Azure Front Door (CDN and WAF) (ops low) | Amazon CloudFront with S3 for static files (ops low) | Third-party CDN in front of your servers (ops low) |
-| Monitoring and load testing | Application Insights with Azure Monitor and Azure Load Testing (ops low) | Amazon CloudWatch with AWS X-Ray or OpenTelemetry, load tests with k6 (ops low) | nothing fits your operations capacity; closest: Prometheus, Grafana and Loki (or an OpenTelemetry collector), load tests with k6 (ops medium) |
+| CDN or edge for static assets | Azure Front Door Standard or Premium (CDN and WAF) (ops low) | Amazon CloudFront with S3 for static files (ops low) | Third-party CDN in front of your servers (ops low) |
+| Monitoring and load testing | Application Insights with Azure Monitor, load tests with Azure Load Testing (now part of Azure App Testing) (ops low) | Amazon CloudWatch with OpenTelemetry (AWS Distro for OpenTelemetry) or CloudWatch Application Signals, load tests with k6 (ops low) | nothing fits your operations capacity; closest: Prometheus, Grafana and Loki (or an OpenTelemetry collector), load tests with k6 (ops medium) |
 
 - App hosting, Azure: Deploy code or a container; scale out by instance count with autoscale rules; deployment slots for safe releases. Cost drivers: plan SKU, instance count. Also: Azure Container Apps. Avoid at your capacity: Azure Kubernetes Service (AKS) (needs high operations capacity; yours is low).
-- App hosting, AWS: Upload the app; it provisions instances, load balancer and autoscaling, which you can still inspect. Cost drivers: instance type, instance count, load balancer. Avoid at your capacity: Amazon ECS on AWS Fargate (needs medium operations capacity; yours is low); Amazon EKS (needs high operations capacity; yours is low).
+- App hosting, AWS: Upload the app; it provisions instances, load balancer and autoscaling, which you can still inspect. Cost drivers: instance type, instance count, load balancer. Also: Amazon ECS Express Mode (container image as a web service). Avoid at your capacity: Amazon ECS on AWS Fargate (needs medium operations capacity; yours is low); Amazon EKS (needs high operations capacity; yours is low).
 - App hosting, Self-hosted / VPS: Cheapest start but one machine is a single point of failure; acceptable only before availability matters. Cost drivers: VPS size. Avoid at your capacity: Two or more VMs behind a load balancer or reverse proxy (Docker Compose per VM) (needs medium operations capacity; yours is low); Kubernetes you run yourself (for example k3s) (needs high operations capacity; yours is low).
 - Database, Azure: Managed backups and patching; built-in connection pooling option; scale the tier up before adding replicas. Cost drivers: compute tier, storage, high availability, backup retention. Avoid at your capacity: Azure Database for MySQL Flexible Server (does not support postgres); Azure SQL Database (does not support postgres); Azure Cosmos DB (does not support postgres).
 - Database, AWS: Managed backups and patching; RDS Proxy can pool connections; read replicas when measured. Cost drivers: instance class, storage, Multi-AZ, backup retention. Avoid at your capacity: Amazon Aurora (needs medium operations capacity; yours is low); Amazon DynamoDB (does not support postgres).
 - Database, Self-hosted / VPS: You own patching, backups, restore tests and failover. For a team of one this is usually the largest hidden cost; a managed database from any provider is safer even if the rest is self-hosted. Cost drivers: VM size and disk, backup storage, your time. Avoid at your capacity: PostgreSQL or MySQL you run yourself on a VM (needs high operations capacity; yours is low).
-- Shared cache, Azure: Add only after HTTP caching and paging, when the database is still the bottleneck. Cost drivers: tier and memory, replication.
-- Shared cache, AWS: Add only when measurements show repeated reads hitting the database. Cost drivers: node type, node count, replication.
+- Shared cache, Azure: Microsoft's replacement for Azure Cache for Redis, which is being retired; do not start new work on the old service. Add only after HTTP caching and paging, when the database is still the bottleneck. Cost drivers: tier and memory, replication.
+- Shared cache, AWS: Valkey is priced lower than Redis OSS on ElastiCache according to AWS; check the pricing page. Add only when measurements show repeated reads hitting the database. Cost drivers: node type, node count, replication, engine choice.
 - Shared cache, Self-hosted / VPS: Set memory limits and persistence deliberately. Cost drivers: memory, your time. Avoid at your capacity: Redis or Valkey on a separate VM or container (needs medium operations capacity; yours is low).
 - Queue or job broker, Azure: Dead-letter queues built in; scale workers on queue length. Cost drivers: tier, operations. Also: Azure Queue Storage.
 - Queue or job broker, AWS: Use a dead-letter queue; scale workers on queue depth. Cost drivers: requests.
 - Queue or job broker, Self-hosted / VPS: Back up or accept loss of in-flight jobs; monitor queue depth. Cost drivers: VM size, your time. Avoid at your capacity: RabbitMQ or a Redis-based job queue (needs medium operations capacity; yours is low).
-- CDN or edge for static assets, Azure: Has fixed monthly costs; check them against the budget. Cost drivers: base fee, data transfer, requests.
+- CDN or edge for static assets, Azure: Use the Standard or Premium tiers: the classic Front Door and classic Azure CDN tiers are retiring and no longer accept new profiles. Has fixed monthly costs; check them against the budget. Cost drivers: base fee, data transfer, requests.
 - CDN or edge for static assets, AWS: Also caches cacheable API responses. Cost drivers: data transfer, requests.
 - CDN or edge for static assets, Self-hosted / VPS: Works with any host. Cost drivers: plan, data transfer. Avoid at your capacity: Reverse-proxy caching (nginx, Caddy, Varnish) (needs medium operations capacity; yours is low).
-- Monitoring and load testing, Azure: Auto-instrumentation for many runtimes; set a daily data cap. Cost drivers: data ingested, retention, test minutes.
-- Monitoring and load testing, AWS: Set alarms on error rate and p95; run k6 from a separate machine. Cost drivers: metrics and logs ingested, retention.
+- Monitoring and load testing, Azure: Auto-instrumentation for many runtimes; set a daily data cap. Load tests use JMeter or Locust scripts, not k6. Cost drivers: data ingested, retention, test minutes.
+- Monitoring and load testing, AWS: The X-Ray SDKs and daemon are in maintenance mode and end support in February 2027; instrument with OpenTelemetry instead. Set alarms on error rate and p95; run k6 from a separate machine. Cost drivers: metrics and logs ingested, retention.
 - Monitoring and load testing, Self-hosted / VPS: Monitor from a different machine than the one being monitored. Cost drivers: VM size, storage, your time. Avoid at your capacity: Prometheus, Grafana and Loki (or an OpenTelemetry collector), load tests with k6 (needs medium operations capacity; yours is low).
 
 ### Providers at a glance
@@ -131,6 +131,14 @@ Operations capacity: **low** (given). Vendor preference: none. Region: Western E
 - **Azure**: Strong fit for .NET, Microsoft identity and enterprise customers; managed PaaS keeps operations low. Watch: Several services have been renamed or replaced over time (check current names); premium tiers and Front Door carry fixed monthly costs.
 - **AWS**: Broadest range of services and regions; mature managed databases, queues and CDN. Watch: More choices and a steeper learning curve for one person; data transfer, NAT gateways and cross-zone traffic often surprise the bill.
 - **Self-hosted / VPS**: Lowest cash cost at small scale and no vendor lock-in. Watch: You own patching, backups, failover and security. Count the team's time as a cost; a single machine is a single point of failure.
+
+### Left out on purpose (retired, retiring or closed to new customers)
+
+- AWS App Runner: Closed to new customers from 2026-04-30 (AWS availability notice); AWS suggests ECS Express Mode. (checked 2026-12-07)
+- Azure Cache for Redis: Being retired: Enterprise tiers on 2027-03-31, Basic, Standard and Premium on 2028-09-30; Azure Managed Redis replaces it. (checked 2026-12-07)
+- Azure Front Door (classic) and Azure CDN Standard from Microsoft (classic): Retiring on 2027-03-31 and 2027-09-30; new profiles are no longer created. Use Front Door Standard or Premium. (checked 2026-12-07)
+- Azure Database for PostgreSQL Single Server: Retired on 2025-03-28; use Flexible Server. (checked 2026-12-07)
+- AWS X-Ray SDKs and daemon: In maintenance mode since 2026-02-25 and end of support 2027-02-25; use OpenTelemetry. (checked 2026-12-07)
 
 ### First-deploy checklist
 

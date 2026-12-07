@@ -194,7 +194,18 @@
             ],
             "notes": "Upload the app; it provisions instances, load balancer and autoscaling, which you can still inspect."
           },
-          "also": [],
+          "also": [
+            {
+              "service": "Amazon ECS Express Mode (container image as a web service)",
+              "ops": "low",
+              "cost_drivers": [
+                "vCPU and memory per task",
+                "task count",
+                "load balancer"
+              ],
+              "notes": "Deploy a container image and AWS creates the Fargate-based ECS service, load balancer, auto scaling and URL; you can still edit the underlying resources. AWS points former App Runner users here. Launched in late 2025, so check current limits before relying on it."
+            }
+          ],
           "avoid": [
             {
               "service": "Amazon ECS on AWS Fargate",
@@ -320,27 +331,28 @@
       "clouds": {
         "azure": {
           "primary": {
-            "service": "Azure Managed Redis or Azure Cache for Redis (confirm which is current)",
+            "service": "Azure Managed Redis",
             "ops": "low",
             "cost_drivers": [
               "tier and memory",
               "replication"
             ],
-            "notes": "Add only after HTTP caching and paging, when the database is still the bottleneck."
+            "notes": "Microsoft's replacement for Azure Cache for Redis, which is being retired; do not start new work on the old service. Add only after HTTP caching and paging, when the database is still the bottleneck."
           },
           "also": [],
           "avoid": []
         },
         "aws": {
           "primary": {
-            "service": "Amazon ElastiCache (Redis OSS or Valkey)",
+            "service": "Amazon ElastiCache (Valkey or Redis OSS)",
             "ops": "low",
             "cost_drivers": [
               "node type",
               "node count",
-              "replication"
+              "replication",
+              "engine choice"
             ],
-            "notes": "Add only when measurements show repeated reads hitting the database."
+            "notes": "Valkey is priced lower than Redis OSS on ElastiCache according to AWS; check the pricing page. Add only when measurements show repeated reads hitting the database."
           },
           "also": [],
           "avoid": []
@@ -430,14 +442,14 @@
       "clouds": {
         "azure": {
           "primary": {
-            "service": "Azure Front Door (CDN and WAF)",
+            "service": "Azure Front Door Standard or Premium (CDN and WAF)",
             "ops": "low",
             "cost_drivers": [
               "base fee",
               "data transfer",
               "requests"
             ],
-            "notes": "Has fixed monthly costs; check them against the budget."
+            "notes": "Use the Standard or Premium tiers: the classic Front Door and classic Azure CDN tiers are retiring and no longer accept new profiles. Has fixed monthly costs; check them against the budget."
           },
           "also": [],
           "avoid": []
@@ -480,27 +492,27 @@
       "clouds": {
         "azure": {
           "primary": {
-            "service": "Application Insights with Azure Monitor and Azure Load Testing",
+            "service": "Application Insights with Azure Monitor, load tests with Azure Load Testing (now part of Azure App Testing)",
             "ops": "low",
             "cost_drivers": [
               "data ingested",
               "retention",
               "test minutes"
             ],
-            "notes": "Auto-instrumentation for many runtimes; set a daily data cap."
+            "notes": "Auto-instrumentation for many runtimes; set a daily data cap. Load tests use JMeter or Locust scripts, not k6."
           },
           "also": [],
           "avoid": []
         },
         "aws": {
           "primary": {
-            "service": "Amazon CloudWatch with AWS X-Ray or OpenTelemetry, load tests with k6",
+            "service": "Amazon CloudWatch with OpenTelemetry (AWS Distro for OpenTelemetry) or CloudWatch Application Signals, load tests with k6",
             "ops": "low",
             "cost_drivers": [
               "metrics and logs ingested",
               "retention"
             ],
-            "notes": "Set alarms on error rate and p95; run k6 from a separate machine."
+            "notes": "The X-Ray SDKs and daemon are in maintenance mode and end support in February 2027; instrument with OpenTelemetry instead. Set alarms on error rate and p95; run k6 from a separate machine."
           },
           "also": [],
           "avoid": []
@@ -548,6 +560,33 @@
       "preferred": false
     }
   },
+  "excluded": [
+    {
+      "service": "AWS App Runner",
+      "why": "Closed to new customers from 2026-04-30 (AWS availability notice); AWS suggests ECS Express Mode.",
+      "checked": "2026-12-07"
+    },
+    {
+      "service": "Azure Cache for Redis",
+      "why": "Being retired: Enterprise tiers on 2027-03-31, Basic, Standard and Premium on 2028-09-30; Azure Managed Redis replaces it.",
+      "checked": "2026-12-07"
+    },
+    {
+      "service": "Azure Front Door (classic) and Azure CDN Standard from Microsoft (classic)",
+      "why": "Retiring on 2027-03-31 and 2027-09-30; new profiles are no longer created. Use Front Door Standard or Premium.",
+      "checked": "2026-12-07"
+    },
+    {
+      "service": "Azure Database for PostgreSQL Single Server",
+      "why": "Retired on 2025-03-28; use Flexible Server.",
+      "checked": "2026-12-07"
+    },
+    {
+      "service": "AWS X-Ray SDKs and daemon",
+      "why": "In maintenance mode since 2026-02-25 and end of support 2027-02-25; use OpenTelemetry.",
+      "checked": "2026-12-07"
+    }
+  ],
   "checklist": [
     "Health and readiness endpoints exist and the platform probes them.",
     "At least two app instances, and no local state (sessions, uploads, in-memory cache) that breaks when an instance restarts.",
