@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.1.3
+- capacity.py: flags are now advisory objects `{status, reason}` with status `not_needed`, `candidate` or `recommended`, instead of booleans. `needs_queue` is a candidate until `has_deferrable_work` is set (it used to default to true and fired on RPS alone); `needs_read_replica` and `needs_cache` stay candidates and the reason says to try paging, indexes and caching first (and notes a small team). Found when a CRUD demo with no background work was told it needed a queue and a read replica.
+- capacity.py: default headroom for spiky traffic is 50% (was 100%, which silently doubled the target); steady stays 30%. A default is announced in `notes`, recorded as `inputs.headroom_source`, and marked "(default, confirm with the user)" in the report.
+- render_report.py: Targets section lists flags that are not `not_needed`.
+- SKILL.md step 1 asks for headroom and has_deferrable_work; step 3 says flags are advisory. scoring.md documents the statuses and headroom defaults.
+- Tests: headroom default and override, queue candidate/recommended/not_needed, replica reason, small-workload flags, report output (10 new checks).
+
 ## 0.1.2
 - scan_signals.py: Java/Spring source patterns (log message concatenation, `log.error(e.getMessage())`, bare `@Transactional`, `FetchType.EAGER`, `@Scheduled`) and config-file patterns (`ddl-auto: update/create`, `open-in-view: true`, root log level DEBUG/TRACE, `show-sql`) in application*.yml/.properties and logback*.xml. Commented lines (`#`, `<!--`) are ignored. Found by reading a Spring Boot repo where the scanner saw only the unbounded `findAll()`.
 - inventory.py: `spring` block and absence hints for no Hikari settings, `open-in-view` unset (defaults to true) and actuator without `management.*`.

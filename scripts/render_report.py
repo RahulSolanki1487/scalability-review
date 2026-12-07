@@ -64,13 +64,17 @@ def md(findings, params, cap, notes):
     if cap:
         t, i = cap["targets"], cap["inputs"]
         out += ["## Targets", "",
-                f"- Target RPS: **{t['target_rps']}** (peak {i['peak_rps']} x {i['growth_multiplier']} growth, {int(i['headroom']*100)}% headroom)",
+                f"- Target RPS: **{t['target_rps']}** (peak {i['peak_rps']} x {i['growth_multiplier']} growth, {int(i['headroom']*100)}% headroom{' (default, confirm with the user)' if i.get('headroom_source') == 'default' else ''})",
                 f"- Requests in flight: {t['requests_in_flight']}",
                 f"- Instances needed: {t['instances_needed']}" + (" (unverified, measure per-instance RPS)" if "instances_needed" in cap.get("unverified", []) else ""),
                 f"- DB connections: {t['db_connections']}" + (" (unverified)" if "db_connections" in cap.get("unverified", []) else ""),
                 f"- Rows at horizon: {t['rows_at_horizon']}", ""]
         for n in cap.get("notes", []):
             out.append(f"- Note: {n}")
+        shown = [(k, v) for k, v in cap.get("flags", {}).items() if v["status"] != "not_needed"]
+        if shown:
+            out += ["", "Capacity flags (advisory rules of thumb):", ""]
+            out += [f"- {k}: {v['status']}. {v['reason']}" for k, v in shown]
         out.append("")
     ranked = sorted(findings, key=score)
     out += ["## Top findings", ""]

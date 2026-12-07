@@ -34,7 +34,11 @@ def main(path):
     peak_rps = float(peak_rps)
 
     growth = num(p, "growth_multiplier", 1)
-    headroom = num(p, "headroom", 1.0 if spiky else 0.3)
+    headroom_given = p.get("headroom") is not None
+    headroom = num(p, "headroom", 0.5 if spiky else 0.3)
+    if not headroom_given:
+        notes.append(f"headroom not given: default {int(headroom * 100)}% for {'spiky' if spiky else 'steady'} traffic "
+                     "(ask the user; it multiplies the target)")
     p95 = num(p, "p95_latency_s", 0.2)
     per_instance = p.get("rps_per_instance")
     per_instance_verified = per_instance is not None
@@ -56,19 +60,51 @@ def main(path):
     if rows_now is None:
         notes.append("data_rows_now not given: data checks have lower confidence")
 
-    deferrable = bool(p.get("has_deferrable_work", True))
+    deferrable = p.get("has_deferrable_work")  # True, False or absent (unknown)
+    team = p.get("team_size")
+    small_team = team is not None and float(team) <= 2
+
+    def flag(status, reason):
+        return {"status": status, "reason": reason}
+
+    def threshold_flag(met, confirmed, over, under, unknown):
+        """not_needed below the threshold; recommended once confirmed; candidate until the code confirms it."""
+        if not met:
+            return flag("not_needed", under)
+        if confirmed is True:
+            return flag("recommended", over)
+        return flag("candidate", unknown)
+
+    replica_reason = ("Target above 1,000 RPS on a read-heavy workload. Try paging, indexes and caching first; "
+                      "a replica adds cost and operational work" + (" (small team)." if small_team else "."))
     flags = {
-        "needs_read_replica": target_rps > 1000 and workload == "read_heavy",
-        "needs_partitioning": bool(rows_horizon and rows_horizon > 50_000_000),
-        "needs_queue": target_rps > 500 and deferrable,
-        "needs_cache": target_rps > 200,
-        "needs_autoscaling": spiky or growth >= 3,
-        "db_connections_over_limit": bool(db_max and db_conns > 0.8 * float(db_max)),
+        "needs_read_replica": threshold_flag(
+            target_rps > 1000 and workload == "read_heavy", None, "", "Below 1,000 RPS or not read-heavy.", replica_reason),
+        "needs_partitioning": threshold_flag(
+            bool(rows_horizon and rows_horizon > 50_000_000), True,
+            "A table is projected above 50,000,000 rows at the horizon.", "No table projected above 50,000,000 rows.", ""),
+        "needs_queue": threshold_flag(
+            target_rps > 500, deferrable,
+            "Target above 500 RPS and deferrable work (email, reports, file processing, webhooks) is confirmed.",
+            "Target is at or below 500 RPS.",
+            "Target above 500 RPS, but deferrable work is not confirmed. Read the code, then set has_deferrable_work "
+            "(true or false) and re-run." if deferrable is None else "Target above 500 RPS, but the repo has no deferrable work."),
+        "needs_cache": threshold_flag(
+            target_rps > 200, None, "", "Target is at or below 200 RPS.",
+            "Target above 200 RPS. Recommend only if hot endpoints repeat identical reads; confirm in code."),
+        "needs_autoscaling": threshold_flag(
+            spiky or growth >= 3, True, "Spiky traffic or growth of 3x or more.", "Steady traffic and growth under 3x.", ""),
+        "db_connections_over_limit": threshold_flag(
+            bool(db_max and db_conns > 0.8 * float(db_max)), True,
+            "Estimated connections exceed 80% of db_max_connections (estimate rests on unverified per-instance RPS).",
+            "Within 80% of db_max_connections, or the limit was not given.", ""),
     }
+    if deferrable is False and flags["needs_queue"]["status"] == "candidate":
+        flags["needs_queue"] = flag("not_needed", "Target above 500 RPS, but the repo has no deferrable work.")
 
     out = {
         "inputs": {"peak_rps": peak_rps, "growth_multiplier": growth, "headroom": headroom,
-                   "p95_latency_s": p95, "rps_per_instance": per_instance,
+                   "headroom_source": "given" if headroom_given else "default", "p95_latency_s": p95, "rps_per_instance": per_instance,
                    "rps_per_instance_verified": per_instance_verified},
         "targets": {
             "target_rps": round(target_rps, 1),
