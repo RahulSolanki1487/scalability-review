@@ -1,5 +1,8 @@
 # Changelog
 
+## 0.3.2
+- MIT license added.
+
 ## 0.3.1
 - examples/sample-greenfield/: an illustrative greenfield review (hypothetical new orders API, team of one, $300 per month, GDPR) with the hosting plan, its inputs and a README. The drift test now covers both samples and the plan.
 
