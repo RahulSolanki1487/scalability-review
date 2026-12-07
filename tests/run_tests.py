@@ -49,6 +49,77 @@ check("flags: autoscaling is recommended for 10x growth", cap_for(**base)["flags
 small = cap_for(peak_rps=10, growth_multiplier=1, traffic_shape="steady")["flags"]
 check("flags: a small steady workload flags nothing", all(v["status"] == "not_needed" for v in small.values()))
 
+# ---- infrastructure inputs
+def tmp_json(td, name, data):
+    path = os.path.join(td, name)
+    with open(path, "w", encoding="utf-8") as fh:
+        json.dump(data, fh)
+    return path
+
+
+def infra_questions(data, cloud=None):
+    with tempfile.TemporaryDirectory() as td:
+        args = [os.path.join(ROOT, "scripts", "infra_inputs.py"), tmp_json(td, "i.json", data)] + ([cloud] if cloud else [])
+        return json.loads(subprocess.run([PY, *args], capture_output=True, text=True).stdout)
+
+
+example_infra = os.path.join(ROOT, "examples", "infrastructure.json")
+full = json.loads(run(os.path.join(ROOT, "scripts", "infra_inputs.py"), example_infra))
+check("infra: the example file is valid and fully answered", full["errors"] == [] and full["missing"] == [])
+empty = infra_questions({}, "azure")
+paths = {q["path"] for q in empty["missing"]}
+check("infra: an empty file asks the core questions", {"compute.service", "database.max_connections", "measured.rps_per_instance", "cache.present"} <= paths)
+check("infra: conditional questions are not asked until triggered", "compute.autoscale.min" not in paths and "cache.service" not in paths)
+check("infra: compute.service offers Azure options", next(q for q in empty["missing"] if q["path"] == "compute.service")["options"][0] == "app_service")
+trig = {q["path"] for q in infra_questions({"compute": {"autoscale": {"enabled": True}}, "cache": {"present": True}})["missing"]}
+check("infra: autoscale and cache follow-ups appear when answered yes", {"compute.autoscale.min", "compute.autoscale.max", "cache.service"} <= trig)
+unknown = {q["path"] for q in infra_questions({"measured": {"rps_per_instance": None}})["missing"]}
+check("infra: null means unknown and is not asked again", "measured.rps_per_instance" not in unknown)
+bad = infra_questions({"compute": {"instances": "two"}, "compte": {}})
+check("infra: wrong types and unknown sections are reported", len(bad["errors"]) == 2 and bad["missing"] == [])
+
+with tempfile.TemporaryDirectory() as td:
+    pj = tmp_json(td, "params.json", dict(peak_rps=100, growth_multiplier=10, traffic_shape="steady", monthly_budget_usd=1000,
+                                          rps_per_instance=100, db_max_connections=50))
+    ij = tmp_json(td, "infra.json", json.load(open(example_infra, encoding="utf-8")))
+    c = json.loads(run(os.path.join(ROOT, "scripts", "capacity.py"), pj, ij))
+    check("capacity+infra: measured RPS makes figures verified", c["inputs"]["rps_per_instance"] == 150 and c["unverified"] == [])
+    check("capacity+infra: a differing params value is reported and the file wins",
+          any("rps_per_instance" in n and "using the infrastructure file" in n for n in c["notes"]) and c["inputs"]["p95_latency_s"] == 0.25)
+    check("capacity+infra: gap to target uses today's instances", c["current"]["instances"] == 2 and c["current"]["instances_gap"] == c["targets"]["instances_needed"] - 2)
+    check("capacity+infra: existing queue and autoscale retire those flags",
+          c["flags"]["needs_queue"]["status"] == "not_needed" and c["flags"]["needs_autoscaling"]["status"] == "not_needed")
+    check("capacity+infra: database limit from the file replaces params (400 not 50)", c["flags"]["db_connections_over_limit"]["status"] == "not_needed")
+    check("capacity+infra: cost is compared with the budget", any("$450" in n and "$550" in n for n in c["notes"]))
+    c0 = json.loads(run(os.path.join(ROOT, "scripts", "capacity.py"), pj))
+    check("capacity without infra still works and has no current block", c0["current"] is None and c0["infrastructure_used"] is False)
+    shutil_dir = os.path.join(td, "rv")
+    os.makedirs(shutil_dir)
+    for n in ["params.json", "findings.json"]:
+        with open(os.path.join(ROOT, "examples", n), encoding="utf-8") as src, open(os.path.join(shutil_dir, n), "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+    with open(os.path.join(shutil_dir, "capacity.json"), "w") as fh:
+        fh.write(run(os.path.join(ROOT, "scripts", "capacity.py"), os.path.join(shutil_dir, "params.json"), example_infra))
+    run(os.path.join(ROOT, "scripts", "render_report.py"), shutil_dir)
+    rep = open(os.path.join(shutil_dir, "scalability-report.md"), encoding="utf-8").read()
+    check("report shows today's instances and gap", "- Today: 2 instance(s), gap to target" in rep)
+
+    inv_none = tmp_json(td, "inv_none.json", {"detected": {"caches": [], "queues": []}, "kubernetes_signals": {}})
+    inv_has = tmp_json(td, "inv_has.json", {"detected": {"caches": ["redis"], "queues": ["bullmq"]}, "kubernetes_signals": {}})
+    claims = tmp_json(td, "claims.json", {"cache": {"present": True}, "queue": {"present": False}})
+    cmp1 = json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), inv_none, claims))
+    check("compare: file claims a cache the manifests lack", [m["field"] for m in cmp1["mismatches"]] == ["cache.present"])
+    cmp2 = json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), inv_has, claims))
+    check("compare: file denies a queue the manifests have, and says to ask the user",
+          [m["field"] for m in cmp2["mismatches"]] == ["queue.present"] and "Ask the user" in cmp2["mismatches"][0]["action"])
+    kfile = tmp_json(td, "k.json", {"compute": {"service": "aks", "instances": 3, "autoscale": {"enabled": True}}})
+    kinv = tmp_json(td, "kinv.json", {"detected": {}, "kubernetes_signals": {"hpa": False, "replicas_1": True}})
+    cmp3 = json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), kinv, kfile))
+    check("compare: Kubernetes autoscale and replica mismatches are found",
+          {m["field"] for m in cmp3["mismatches"]} == {"compute.autoscale.enabled", "compute.instances"})
+    cmp4 = json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), inv_has, tmp_json(td, "ok.json", {"cache": {"present": True}, "queue": {"present": True}})))
+    check("compare: matching file and repo give no mismatches", cmp4["mismatches"] == [] and cmp4["not_checked"])
+
 inv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), fixture))
 check("inventory detects node", "node" in inv["stacks"])
 check("inventory flags missing queue", any("queue" in h for h in inv["absence_hints"]))
@@ -121,6 +192,8 @@ with tempfile.TemporaryDirectory() as sd:
                for n in ["scalability-report.md", "scalability-report.html"])
     check("sample review is up to date with render_report.py", same)
 skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
+check("SKILL.md: wires in infrastructure inputs and always asks on conflicts",
+      "infra_inputs.py" in skill and "infra_compare.py" in skill and "every time" in skill)
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
 check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)

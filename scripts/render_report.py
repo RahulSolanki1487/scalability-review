@@ -68,6 +68,8 @@ def md(findings, params, cap, notes):
                 f"- Target RPS: **{t['target_rps']}** (peak {i['peak_rps']} x {i['growth_multiplier']} growth, {int(i['headroom']*100)}% headroom{' (default, confirm with the user)' if i.get('headroom_source') == 'default' else ''})",
                 f"- Requests in flight: {t['requests_in_flight']}",
                 f"- Instances needed: {t['instances_needed']}" + (" (unverified, measure per-instance RPS)" if "instances_needed" in cap.get("unverified", []) else ""),
+                *([f"- Today: {cap['current']['instances']} instance(s), gap to target {cap['current']['instances_gap']:+d}"
+                   + ("" if cap["current"]["verified"] else " (unverified, measure per-instance RPS)")] if cap.get("current") else []),
                 f"- DB connections: {t['db_connections']}" + (" (unverified)" if "db_connections" in cap.get("unverified", []) else ""),
                 f"- Rows at horizon: {t['rows_at_horizon']}", ""]
         for n in cap.get("notes", []):
@@ -147,6 +149,8 @@ def render_html(findings, params, cap, notes):
         unv = '<div class="small unverified">unverified</div>'
         tile("Target RPS", t["target_rps"])
         tile("Instances needed", t["instances_needed"], unv if "instances_needed" in cap.get("unverified", []) else "")
+        if cap.get("current"):
+            tile("Instances today", cap["current"]["instances"], f'<div class="small">gap {cap["current"]["instances_gap"]:+d}</div>')
         tile("Rows at horizon", f'{t["rows_at_horizon"]:,}' if t["rows_at_horizon"] else "unknown")
     buckets = []
     for key, title in BUCKET_TITLES.items():

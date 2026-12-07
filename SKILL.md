@@ -28,6 +28,10 @@ If any input is missing, ask for all missing ones in one message, offer defaults
 
 Ask about everything else above; only these two may be defaulted silently. Record every default or assumption you used in `scalability-review/notes.md` so the report shows it.
 
+### Infrastructure inputs
+
+Better recommendations need to know what is deployed. Read `references/infrastructure-inputs.md`. If the user gives an infrastructure file (or `scalability-review/infrastructure.json` exists), use it; run `python scripts/infra_inputs.py scalability-review/infrastructure.json <cloud>` and ask only the questions in its `missing` list, in the same single message as the other step-1 questions. Save the answers to `scalability-review/infrastructure.json` (see `examples/infrastructure.json`). "Unknown" is a valid answer (save `null`). Never edit a file the user supplied: copy it first.
+
 ## 2. Discover the repo
 
 Run `python scripts/inventory.py <repo> > scalability-review/inventory.json`. If you cannot run scripts, build the same inventory by hand: list the root, read manifests, search for the file names the script looks for.
@@ -36,11 +40,13 @@ Run `python scripts/inventory.py <repo> > scalability-review/inventory.json`. If
 
 Then read the entry points (routes, jobs, consumers) and the 3-4 busiest modules (most routes, most queries). Record what you read and what you skipped; the report must state coverage.
 
+If you have infrastructure inputs, run `python scripts/infra_compare.py scalability-review/inventory.json scalability-review/infrastructure.json`. For every mismatch it lists, ask the user which is correct (every time; do not choose for them) and write the answer in `notes.md`. Check by hand what it says it cannot compare.
+
 Load only the references that match: `references/stack-*.md` for detected stacks, `references/cloud-*.md` for the cloud.
 
 ## 3. Compute targets
 
-Run `python scripts/capacity.py scalability-review/params.json > scalability-review/capacity.json`. Use these numbers when judging every finding. `flags` are advisory: a `candidate` needs confirmation in the code or against team size and budget before it becomes a finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
+Run `python scripts/capacity.py scalability-review/params.json [scalability-review/infrastructure.json] > scalability-review/capacity.json` (include the infrastructure file when you have one: measured values replace guesses and `current` shows the gap to the target). Use these numbers when judging every finding. `flags` are advisory: a `candidate` needs confirmation in the code or against team size and budget before it becomes a finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
 
 ## 4. Check the code
 

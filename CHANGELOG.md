@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.2.0
+- Infrastructure inputs: the skill collects what is deployed (compute, database, cache, queue, CDN, measured numbers) from an `infrastructure.json` file, from questions, or both (file first, ask only the gaps, one message). `absent` means not asked, `null` means unknown. New `scripts/infra_inputs.py` (load, validate, list unanswered questions with cloud-specific options), `scripts/infra_compare.py` (file vs repo mismatches; the reviewer asks the user which is correct every time), `references/infrastructure-inputs.md` and `examples/infrastructure.json`.
+- capacity.py takes an optional infrastructure file: measured RPS per instance, p95 and database connection limit replace guesses (conflicts with params.json are noted, the file wins); `current` gives instances today and the gap to the target; existing cache, queue, replicas and autoscaling retire those advisory flags; current cost is compared with the budget. Report shows "Today" instances and gap.
+- SKILL.md steps 1, 2 and 3 wired to the above. 20 new checks.
+
 ## 0.1.6
 - examples/sample-review/: a real report from the Spring Boot and React review (params, capacity, findings, notes, Markdown and HTML), with its own README. A test re-renders it and fails if render_report.py output drifts from the committed sample.
 - README links to the sample.
