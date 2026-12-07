@@ -95,7 +95,7 @@
   "urgency": "before_target",
   "confidence": "medium",
   "fits_constraints": true,
-  "recommendation": "After paging is in place, add Cache-Control/ETag for GET /v1/items/{id} and the first list pages (free, handled by browser, CDN or Front Door). Add Azure Cache for Redis only if measurements show the DB is still the bottleneck; it adds a monthly cost and a failure mode for a one-person team.",
+  "recommendation": "After paging is in place, add Cache-Control/ETag for GET /v1/items/{id} and the first list pages (free, handled by browser, CDN or Front Door). Add Azure Managed Redis only if measurements show the DB is still the bottleneck; it adds a monthly cost and a failure mode for a one-person team.",
   "verify": "Measure DB queries per second and p95 at target RPS with and without caching headers."
  },
  {

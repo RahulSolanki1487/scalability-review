@@ -155,6 +155,9 @@ def plan_md(plan):
     out += ["", "### Providers at a glance", ""]
     for c, v in plan["providers"].items():
         out.append(f"- **{v['label']}**{' (your preference)' if v['preferred'] else ''}: {v['fit']} Watch: {v['watch']}")
+    if plan.get("excluded"):
+        out += ["", "### Left out on purpose (retired, retiring or closed to new customers)", ""]
+        out += [f"- {x['service']}: {x['why']} (checked {x['checked']})" for x in plan["excluded"]]
     out += ["", "### First-deploy checklist", ""] + [f"- [ ] {x}" for x in plan["checklist"]]
     out += ["", "### Notes", ""] + [f"- {n}" for n in plan["notes"]] + [""]
     return "\n".join(out)
@@ -168,6 +171,7 @@ def plan_html(plan):
     prov = "".join(f"<li><strong>{e(v['label'])}</strong>{' (your preference)' if v['preferred'] else ''}: {e(v['fit'])} <em>Watch:</em> {e(v['watch'])}</li>"
                    for v in plan["providers"].values())
     checks = "".join(f"<li>{e(x)}</li>" for x in plan["checklist"])
+    left_out = "".join(f"<li>{e(x['service'])}: {e(x['why'])} (checked {e(x['checked'])})</li>" for x in plan.get("excluded", []))
     notes = "".join(f"<li>{e(n)}</li>" for n in plan["notes"])
     return ('<div class="card mb-4"><div class="card-body"><h2 class="h5">Hosting plan (new app, no hosting yet)</h2>'
             f'<p class="small text-muted">Operations capacity: {e(plan["inputs"]["ops_capacity"])} ({e(plan["inputs"]["ops_capacity_source"])}). No prices: check cost drivers against current provider pricing.</p>'
@@ -175,7 +179,7 @@ def plan_html(plan):
             f'<tbody>{rows}</tbody></table></div>'
             '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Component</th><th>Azure</th><th>AWS</th><th>Self-hosted</th></tr></thead>'
             f'<tbody>{comp_rows}</tbody></table></div><ul class="small">{prov}</ul>'
-            f'<h3 class="h6">First-deploy checklist</h3><ul class="small">{checks}</ul><h3 class="h6">Notes</h3><ul class="small">{notes}</ul></div></div>')
+            f'<h3 class="h6">Left out on purpose</h3><ul class="small">{left_out}</ul><h3 class="h6">First-deploy checklist</h3><ul class="small">{checks}</ul><h3 class="h6">Notes</h3><ul class="small">{notes}</ul></div></div>')
 
 
 def diagram(findings):

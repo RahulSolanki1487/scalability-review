@@ -19,7 +19,7 @@
     "why_it_matters": "Scaling past one instance logs users out or needs sticky sessions.",
     "breaks_at": "as soon as a second instance is added",
     "impact": 5, "effort": 2, "urgency": "now", "confidence": "high", "fits_constraints": true,
-    "recommendation": "Move sessions to Redis (Azure Cache for Redis) or switch to signed tokens."
+    "recommendation": "Move sessions to Redis (Azure Managed Redis) or switch to signed tokens."
     ,"verify": "Run two instances behind a load balancer and confirm login survives instance restarts."
   },
   {

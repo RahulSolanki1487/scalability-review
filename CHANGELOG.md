@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.3.3
+- Hosting catalog checked against provider documentation (2026-12-07): Azure Cache for Redis is retiring, so Azure Managed Redis is recommended; Front Door and CDN classic tiers are retiring, so Front Door Standard or Premium; AWS App Runner is closed to new customers, so Amazon ECS Express Mode was added as a low-operations option; X-Ray SDKs are in maintenance mode, so OpenTelemetry for AWS tracing; Azure Load Testing is now part of Azure App Testing (JMeter or Locust, not k6); ElastiCache offers Valkey.
+- Catalog `excluded` list records retired, retiring or closed services and the date checked. plan_infra.py passes it into infra-plan.json and the report prints "Left out on purpose". The catalog notes which services were and were not individually re-verified.
+- cloud-azure.md, cloud-aws.md and the sample reviews updated; tests guard against recommending the excluded services.
+
 ## 0.3.2
 - MIT license added.
 
