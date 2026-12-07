@@ -40,7 +40,27 @@ check("scanner reports skipped test files", sig["skipped_test_files"] >= 1)
 jsig = json.loads(run(os.path.join(ROOT, "scripts", "scan_signals.py"), os.path.join(ROOT, "tests", "fixtures", "java-api")))
 jfiles = {h["file"] for h in jsig["hits"] if h["id"] == "DATA-UNBOUNDED"}
 check("java: production findAll() is flagged", jfiles == {"src/main/java/demo/Svc.java"})
-check("java: *Test.java and *IT.java are skipped", jsig["skipped_test_files"] == 2)
+check("java: *Test.java, *IT.java and test config are skipped", jsig["skipped_test_files"] == 3)
+
+jids = set(jsig["counts"])
+for pid in ["DATA-TXN", "DATA-EAGER", "APP-SCHED", "DATA-SCHEMA", "DATA-OSIV", "OBS-LOGS"]:
+    check("java: scanner finds " + pid, pid in jids)
+obs = [h for h in jsig["hits"] if h["id"] == "OBS-LOGS"]
+check("java: log concat, getMessage and root DEBUG all flagged", {h["title"][:12] for h in obs} >= {"Log message ", "Exception lo", "Verbose log "})
+check("java: commented logger and # show-sql are ignored", len(obs) == 3)
+check("java: test config (create-drop) is skipped", not any("test/resources" in h["file"] for h in jsig["hits"]))
+
+okfix = os.path.join(ROOT, "tests", "fixtures", "java-api-ok")
+oksig = json.loads(run(os.path.join(ROOT, "scripts", "scan_signals.py"), okfix))
+check("java-ok: well-configured Spring code has zero hits", oksig["hits"] == [])
+
+jinv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "fixtures", "java-api")))
+hints = " ".join(jinv["absence_hints"])
+check("inventory: spring block detected", jinv["spring"] and jinv["spring"]["data_jpa"] and jinv["spring"]["actuator"])
+check("inventory: flags missing Hikari and management config; open-in-view is set so not flagged here",
+      "Hikari" in hints and "management" in hints and "open-in-view" not in hints)
+okinv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), okfix))
+check("inventory: configured Spring repo gets no Spring hints", not any("Spring Boot" in h or "actuator" in h for h in okinv["absence_hints"]))
 
 rank = os.path.join(ROOT, "tests", "fixtures", "ranking")
 with tempfile.TemporaryDirectory() as rd:

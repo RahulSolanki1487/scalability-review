@@ -22,6 +22,8 @@ PY = {".py"}
 CS = {".cs"}
 JV = {".java", ".kt"}
 SRC = JS | PY | CS | JV
+CFG = {".yml", ".yaml", ".properties", ".xml"}  # only files named like CFG_FILE_RE are scanned
+CFG_FILE_RE = re.compile(r"^((application|bootstrap)[\w.-]*\.(ya?ml|properties)|logback[\w.-]*\.xml)$", re.I)
 
 # id, layer, title, regex, extensions, why
 PATTERNS = [
@@ -49,6 +51,24 @@ PATTERNS = [
      "Hard to search and correlate at scale (report count, not every hit)."),
     ("FE-BUNDLE", "frontend", "Whole-library import", r"from\s+['\"](lodash|moment|rxjs/Rx)['\"]|require\(['\"](lodash|moment)['\"]\)", JS,
      "Large bundle; import specific functions or use lighter libraries."),
+    # Java / Spring source
+    ("OBS-LOGS", "observability", "Log message built by string concatenation", r"\blog(ger)?\.(trace|debug|info|warn|error)\(\s*\"[^\"]*\"\s*\+", JV,
+     "Builds the string even when the level is off; use {} placeholders. Per-request logging at high RPS is costly."),
+    ("OBS-LOGS", "observability", "Exception logged without stack trace", r"\blog(ger)?\.error\(\s*\w+\.getMessage\(\)\s*\)", JV,
+     "Loses the stack trace; log.error(\"msg\", e) keeps it."),
+    ("DATA-TXN", "data", "@Transactional without readOnly", r"^\s*@Transactional\s*$", JV,
+     "Every method, including reads, runs in a read-write transaction; mark read paths readOnly = true (also needed for replica routing)."),
+    ("DATA-EAGER", "data", "Eager fetch", r"FetchType\.EAGER", JV,
+     "Loads the association on every query; a common source of N+1 and wide joins."),
+    ("APP-SCHED", "app", "@Scheduled job", r"@Scheduled\(", JV,
+     "Runs on every instance once scaled out; needs a lock (ShedLock) or a single scheduler."),
+    # Config files (application*.yml/.properties, logback*.xml)
+    ("DATA-SCHEMA", "data", "Hibernate changes the schema at startup", r"ddl-auto\s*[:=]\s*(update|create|create-drop)\b", CFG,
+     "Every instance may alter the schema at boot; use versioned migrations and ddl-auto validate/none."),
+    ("DATA-OSIV", "data", "open-in-view enabled", r"open-in-view\s*[:=]\s*true", CFG,
+     "Holds a DB connection for the whole request, including view rendering and remote calls."),
+    ("OBS-LOGS", "observability", "Verbose log level or SQL logging in main config", r"<root\s+level=\"(DEBUG|TRACE)\"|show[-_]sql\s*[:=]\s*true", CFG,
+     "Log volume and cost grow with traffic; keep INFO or higher in production profiles."),
     ("FE-POLL", "frontend", "Polling loop", r"setInterval\(", JS,
      "Check if it calls the API; use push or longer intervals with backoff."),
 ]
@@ -71,13 +91,17 @@ def is_test_path(rel):
     return bool(TEST_FILE_RE.search(rel.split("/")[-1]))
 
 
+def is_config(name):
+    return bool(CFG_FILE_RE.match(name))
+
+
 def kind(ext):
     return "js" if ext in JS else "py" if ext in PY else "cs" if ext in CS else "jv" if ext in JV else None
 
 
 def scan_file(path, rel, hits, counts):
     ext = os.path.splitext(path)[1].lower()
-    if ext not in SRC:
+    if ext not in SRC and not is_config(os.path.basename(path)):
         return
     try:
         if os.path.getsize(path) > MAX_FILE:
@@ -90,7 +114,7 @@ def scan_file(path, rel, hits, counts):
     is_async_py = ext in PY and any("async def" in ln for ln in lines)
     for n, line in enumerate(lines, 1):
         stripped = line.strip()
-        if not stripped or stripped.startswith(("//", "#", "*", "/*")):
+        if not stripped or stripped.startswith(("//", "#", "*", "/*", "<!--")):
             continue
         for pid, layer, title, rx, exts, why in COMPILED:
             if ext not in exts or not rx.search(line):
@@ -127,7 +151,7 @@ def main(root):
         for fn in fns:
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
-            if os.path.splitext(fn)[1].lower() in SRC and is_test_path(rel):
+            if (os.path.splitext(fn)[1].lower() in SRC or is_config(fn)) and is_test_path(rel):
                 skipped_tests.append(rel)
                 continue
             scan_file(full, rel, hits, counts)

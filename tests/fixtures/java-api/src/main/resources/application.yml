@@ -1,0 +1,8 @@
+spring:
+    datasource:
+        url: jdbc:postgresql://localhost:5432/db
+    jpa:
+        open-in-view: true
+        # show-sql: true
+        hibernate:
+            ddl-auto: update

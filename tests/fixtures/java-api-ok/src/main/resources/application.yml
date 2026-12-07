@@ -1,0 +1,14 @@
+spring:
+    datasource:
+        url: jdbc:postgresql://localhost:5432/db
+        hikari:
+            maximum-pool-size: 20
+    jpa:
+        open-in-view: false
+        hibernate:
+            ddl-auto: validate
+management:
+    endpoints:
+        web:
+            exposure:
+                include: health,metrics,prometheus

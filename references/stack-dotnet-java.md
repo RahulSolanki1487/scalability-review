@@ -16,4 +16,8 @@ Java / Spring
 - Blocking calls in reactive (WebFlux) pipelines; thread pool sizing for MVC.
 - `@Scheduled` jobs running on every instance (duplicate work): use a lock (ShedLock) or a managed scheduler.
 - Resilience4j for timeout/retry/circuit breaker/rate limiter.
+- `spring.jpa.open-in-view` defaults to true: a DB connection is held for the whole request. Set it to false unless views lazy-load.
+- `@Transactional` on a whole service class makes reads read-write; use `readOnly = true` on read methods.
+- `ddl-auto: update/create` in main config lets every instance change the schema at boot; use Flyway/Liquibase and `validate`.
+- Actuator without `management.*` config exposes only health and exports no metrics; add Micrometer/Application Insights.
 - HTTP session in memory: use Spring Session with Redis, or go stateless.

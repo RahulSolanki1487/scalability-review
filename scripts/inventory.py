@@ -32,11 +32,14 @@ KEYWORDS = {
                    "opossum", "tenacity", "AspNetCoreRateLimit"],
     "observability": ["opentelemetry", "prom-client", "prometheus", "applicationinsights",
                       "datadog", "newrelic", "sentry", "serilog", "winston", "pino"],
+    "java_starters": ["spring-boot-starter-data-jpa", "spring-boot-starter-actuator"],
     "load_testing": ["k6", "locust", "jmeter", "gatling", "artillery", "nbomber"],
 }
 DEPLOY_NAMES = {"Dockerfile", "docker-compose.yml", "docker-compose.yaml", "Chart.yaml",
                 "azure-pipelines.yml", "Jenkinsfile", "serverless.yml", "host.json"}
 DEPLOY_EXT = {".tf": "terraform", ".bicep": "bicep"}
+CONFIG_RE = re.compile(r"^(application|bootstrap)[\w.-]*\.(ya?ml|properties)$", re.I)
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e"}
 ROUTE_RE = re.compile(r"(@(Get|Post|Put|Delete|Patch)Mapping|@app\.(get|post|put|delete|route)|"
                       r"\b(app|router)\.(get|post|put|delete|patch)\(|\[Http(Get|Post|Put|Delete)|"
                       r"path\(|@Controller|MapGet\(|MapPost\()")
@@ -56,6 +59,7 @@ def main(root):
     found = {k: set() for k in KEYWORDS}
     k8s = {"replicas_1": False, "hpa": False, "probes": False, "resources": False}
     ext_count = {}
+    config_texts, config_files = [], []
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
@@ -71,6 +75,9 @@ def main(root):
                     for w in words:
                         if w.lower() in text:
                             found[cat].add(w)
+            if CONFIG_RE.match(fn) and not any(d in TEST_DIRS for d in rel.lower().split("/")[:-1]):
+                config_files.append(rel)
+                config_texts.append(read(full).lower())
             if fn in DEPLOY_NAMES or ext in DEPLOY_EXT:
                 deploy.append(rel)
             if ext in (".yml", ".yaml") and ("k8s" in rel.lower() or "kube" in rel.lower()
@@ -86,6 +93,26 @@ def main(root):
                     routes[rel] = n
             if fn.lower().startswith(("k6", "locustfile")) or "loadtest" in rel.lower():
                 found["load_testing"].add(rel)
+    spring = None
+    if "spring-boot" in found["frameworks"]:
+        cfg = "\n".join(config_texts)
+        starters = found["java_starters"]
+        spring = {
+            "config_files": config_files,
+            "data_jpa": "spring-boot-starter-data-jpa" in starters,
+            "actuator": "spring-boot-starter-actuator" in starters,
+            "hikari_configured": "hikari" in cfg,
+            "management_configured": bool(re.search(r"^\s*management[:.]", cfg, re.M)),
+            "open_in_view_set": "open-in-view" in cfg,
+        }
+    spring_hints = []
+    if spring:
+        if spring["data_jpa"] and not spring["hikari_configured"]:
+            spring_hints.append("Spring Boot + JPA: no Hikari pool settings in application config (default maximum-pool-size is 10)")
+        if spring["data_jpa"] and not spring["open_in_view_set"]:
+            spring_hints.append("Spring Boot + JPA: spring.jpa.open-in-view not set (defaults to true: a DB connection is held for the whole request)")
+        if spring["actuator"] and not spring["management_configured"]:
+            spring_hints.append("actuator dependency present but no management.* config (no metrics export, default endpoint exposure)")
     top_route_files = sorted(routes.items(), key=lambda kv: -kv[1])[:10]
     shape = "monorepo" if len([m for m in manifests if m.endswith("package.json")]) > 2 or \
         len([m for m in manifests if m.endswith(".csproj")]) > 3 else "single-or-small"
@@ -97,6 +124,7 @@ def main(root):
         "deploy_files": deploy[:50],
         "kubernetes_signals": k8s,
         "architecture_shape_guess": shape,
+        "spring": spring,
         "busiest_route_files": [{"file": f, "routes": n} for f, n in top_route_files],
         "extension_counts": dict(sorted(ext_count.items(), key=lambda kv: -kv[1])[:12]),
         "absence_hints": [h for h in [
@@ -106,7 +134,7 @@ def main(root):
             "no metrics/tracing library found" if not found["observability"] else None,
             "no load test config found" if not found["load_testing"] else None,
             "no deploy/IaC files found" if not deploy else None,
-        ] if h],
+        ] if h] + spring_hints,
         "note": "Heuristic output. Confirm by reading the code.",
     }
     json.dump(out, sys.stdout, indent=2)
