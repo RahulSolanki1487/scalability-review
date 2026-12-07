@@ -22,8 +22,8 @@ PY = {".py"}
 CS = {".cs"}
 JV = {".java", ".kt"}
 SRC = JS | PY | CS | JV
-CFG = {".yml", ".yaml", ".properties", ".xml"}  # only files named like CFG_FILE_RE are scanned
-CFG_FILE_RE = re.compile(r"^((application|bootstrap)[\w.-]*\.(ya?ml|properties)|logback[\w.-]*\.xml)$", re.I)
+CFG = {".yml", ".yaml", ".properties", ".xml", ""}  # "" = Dockerfile  # only files named like CFG_FILE_RE are scanned
+CFG_FILE_RE = re.compile(r"^((application|bootstrap)[\w.-]*\.(ya?ml|properties)|logback[\w.-]*\.xml|Dockerfile[\w.-]*|docker-compose[\w.-]*\.ya?ml)$", re.I)
 
 # id, layer, title, regex, extensions, why
 PATTERNS = [
@@ -69,6 +69,10 @@ PATTERNS = [
      "Holds a DB connection for the whole request, including view rendering and remote calls."),
     ("OBS-LOGS", "observability", "Verbose log level or SQL logging in main config", r"<root\s+level=\"(DEBUG|TRACE)\"|show[-_]sql\s*[:=]\s*true", CFG,
      "Log volume and cost grow with traffic; keep INFO or higher in production profiles."),
+    ("INFRA-IMAGE", "infra", "Deprecated or end-of-life base image", r"^\s*FROM\s+(--platform=\S+\s+)?(openjdk|adoptopenjdk|centos)\b", CFG,
+     "The image is deprecated upstream and gets no security updates; use eclipse-temurin, a distroless or a maintained OS image."),
+    ("INFRA-IMAGE", "infra", "Image tag is latest", r"^\s*(FROM\s+(--platform=\S+\s+)?|image:\s*)\S+:latest\b", CFG,
+     "Builds are not reproducible and a rollback cannot restore the same image; pin a version or digest."),
     ("FE-POLL", "frontend", "Polling loop", r"setInterval\(", JS,
      "Check if it calls the API; use push or longer intervals with backoff."),
 ]

@@ -69,6 +69,9 @@ check("java: *Test.java, *IT.java and test config are skipped", jsig["skipped_te
 jids = set(jsig["counts"])
 for pid in ["DATA-TXN", "DATA-EAGER", "APP-SCHED", "DATA-SCHEMA", "DATA-OSIV", "OBS-LOGS"]:
     check("java: scanner finds " + pid, pid in jids)
+img = [h for h in jsig["hits"] if h["id"] == "INFRA-IMAGE"]
+check("images: deprecated openjdk base image and :latest compose tag are flagged",
+      {h["file"] for h in img} == {"Dockerfile", "docker-compose.yml"})
 obs = [h for h in jsig["hits"] if h["id"] == "OBS-LOGS"]
 check("java: log concat, getMessage and root DEBUG all flagged", {h["title"][:12] for h in obs} >= {"Log message ", "Exception lo", "Verbose log "})
 check("java: commented logger and # show-sql are ignored", len(obs) == 3)
@@ -83,6 +86,8 @@ hints = " ".join(jinv["absence_hints"])
 check("inventory: spring block detected", jinv["spring"] and jinv["spring"]["data_jpa"] and jinv["spring"]["actuator"])
 check("inventory: flags missing Hikari and management config; open-in-view is set so not flagged here",
       "Hikari" in hints and "management" in hints and "open-in-view" not in hints)
+check("inventory: lifecycle_to_check lists Java, Spring Boot and base image versions",
+      jinv["lifecycle_to_check"] == ["Java 17 (pom.xml)", "Spring Boot 3.3.1 (pom.xml parent)", "base image openjdk:17.0.2-jdk-slim (Dockerfile)"])
 okinv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), okfix))
 check("inventory: configured Spring repo gets no Spring hints", not any("Spring Boot" in h or "actuator" in h for h in okinv["absence_hints"]))
 
@@ -103,7 +108,11 @@ with tempfile.TemporaryDirectory() as bd:
     r = subprocess.run([PY, os.path.join(ROOT, "scripts", "render_report.py"), bd], capture_output=True, text=True)
     check("render rejects an id prefix that does not match the layer", r.returncode != 0 and "prefix" in r.stderr)
 
+azure = open(os.path.join(ROOT, "references", "cloud-azure.md"), encoding="utf-8").read()
+check("cloud-azure.md has small-team defaults and says to avoid AKS and Redis until measured",
+      "Team of 1-2" in azure and "AKS" in azure.split("Team of 1-2")[1] and "Redis" in azure.split("Team of 1-2")[1])
 skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
+check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
 check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)
 

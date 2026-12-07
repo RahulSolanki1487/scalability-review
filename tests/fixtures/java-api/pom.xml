@@ -1,5 +1,6 @@
 <project>
-  <parent><artifactId>spring-boot-starter-parent</artifactId></parent>
+  <parent><artifactId>spring-boot-starter-parent</artifactId><version>3.3.1</version></parent>
+  <properties><java.version>17</java.version></properties>
   <dependencies>
     <dependency><artifactId>spring-boot-starter-web</artifactId></dependency>
     <dependency><artifactId>spring-boot-starter-data-jpa</artifactId></dependency>

@@ -32,6 +32,8 @@ Ask about everything else above; only these two may be defaulted silently. Recor
 
 Run `python scripts/inventory.py <repo> > scalability-review/inventory.json`. If you cannot run scripts, build the same inventory by hand: list the root, read manifests, search for the file names the script looks for.
 
+`inventory.json` has `lifecycle_to_check` (runtime, framework and base image versions). Check each against the vendor's support dates, with a web search if you have one; never from memory. If you cannot check, list them in the report notes as "support status not checked". The scanner flags only structural problems (deprecated image names, `:latest` tags).
+
 Then read the entry points (routes, jobs, consumers) and the 3-4 busiest modules (most routes, most queries). Record what you read and what you skipped; the report must state coverage.
 
 Load only the references that match: `references/stack-*.md` for detected stacks, `references/cloud-*.md` for the cloud.
