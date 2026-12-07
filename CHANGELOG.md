@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.1.5
+- references/cloud-azure.md: "Team of 1-2 or a small budget" defaults (App Service or Container Apps, managed PostgreSQL, HTTP caching before Redis, queue only when work is confirmed, no AKS/Cosmos/multi-region until measured, never quote a price from memory).
+- scan_signals.py: reads Dockerfile* and docker-compose*.yml; flags deprecated base images (openjdk, adoptopenjdk, centos) and `:latest` tags as INFRA-IMAGE. Deliberately no hard-coded end-of-life version list, which goes stale.
+- inventory.py: `lifecycle_to_check` lists the Java version, Spring Boot parent version and Dockerfile base images; SKILL.md step 2 tells the reviewer to verify them against vendor support dates or report "not checked".
+- Fixtures: Dockerfile and compose files in java-api (flagged) and java-api-ok (clean); pom.xml versions added.
+
 ## 0.1.4
 - SKILL.md: step 1 asks which table the row count refers to (`data_rows_table`), says only traffic_shape and workload may be defaulted silently, and requires every default or assumption to be written to notes.md; the output folder section tells the reviewer to warn the user about the untracked `scalability-review/` folder and suggest `.gitignore` or `.git/info/exclude`; step 5 states the id-prefix to layer mapping.
 - render_report.py: rejects a finding whose id prefix (APP, DATA, INFRA, RES, OBS, FE) does not match its layer. finding-schema.json documents the mapping.

@@ -60,6 +60,7 @@ def main(root):
     k8s = {"replicas_1": False, "hpa": False, "probes": False, "resources": False}
     ext_count = {}
     config_texts, config_files = [], []
+    base_images, java_version, boot_version = [], None, None
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
@@ -78,6 +79,14 @@ def main(root):
             if CONFIG_RE.match(fn) and not any(d in TEST_DIRS for d in rel.lower().split("/")[:-1]):
                 config_files.append(rel)
                 config_texts.append(read(full).lower())
+            if fn.lower().startswith("dockerfile"):
+                base_images += re.findall(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", read(full), re.M | re.I)
+            if fn == "pom.xml":
+                t = read(full)
+                m = re.search(r"<java\.version>\s*([^<\s]+)", t)
+                java_version = java_version or (m.group(1) if m else None)
+                m = re.search(r"spring-boot-starter-parent</artifactId>\s*<version>\s*([^<\s]+)", t)
+                boot_version = boot_version or (m.group(1) if m else None)
             if fn in DEPLOY_NAMES or ext in DEPLOY_EXT:
                 deploy.append(rel)
             if ext in (".yml", ".yaml") and ("k8s" in rel.lower() or "kube" in rel.lower()
@@ -113,6 +122,9 @@ def main(root):
             spring_hints.append("Spring Boot + JPA: spring.jpa.open-in-view not set (defaults to true: a DB connection is held for the whole request)")
         if spring["actuator"] and not spring["management_configured"]:
             spring_hints.append("actuator dependency present but no management.* config (no metrics export, default endpoint exposure)")
+    lifecycle = ([f"Java {java_version} (pom.xml)"] if java_version else []) + \
+                ([f"Spring Boot {boot_version} (pom.xml parent)"] if boot_version else []) + \
+                [f"base image {i} (Dockerfile)" for i in base_images if i.lower() != "scratch"]
     top_route_files = sorted(routes.items(), key=lambda kv: -kv[1])[:10]
     shape = "monorepo" if len([m for m in manifests if m.endswith("package.json")]) > 2 or \
         len([m for m in manifests if m.endswith(".csproj")]) > 3 else "single-or-small"
@@ -125,6 +137,7 @@ def main(root):
         "kubernetes_signals": k8s,
         "architecture_shape_guess": shape,
         "spring": spring,
+        "lifecycle_to_check": lifecycle,
         "busiest_route_files": [{"file": f, "routes": n} for f, n in top_route_files],
         "extension_counts": dict(sorted(ext_count.items(), key=lambda kv: -kv[1])[:12]),
         "absence_hints": [h for h in [
