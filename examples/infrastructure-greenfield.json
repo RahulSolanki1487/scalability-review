@@ -1,0 +1,9 @@
+{
+  "compute": {"service": "none"},
+  "constraints": {
+    "ops_capacity": "low",
+    "vendor_preference": "none",
+    "region": "Western Europe",
+    "compliance": "GDPR"
+  }
+}

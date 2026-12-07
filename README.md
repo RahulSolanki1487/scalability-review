@@ -38,6 +38,10 @@ Recommendations improve when the skill knows what is actually deployed. Give it 
 
 Full field list: [references/infrastructure-inputs.md](references/infrastructure-inputs.md). Example: [examples/infrastructure.json](examples/infrastructure.json).
 
+## New app with no hosting yet
+
+If nothing is deployed, the skill switches to a greenfield mode. It asks how much operations work the team can take on, any provider preference, the region and compliance needs, then produces a **staged hosting plan** (launch, growth, target) that compares **Azure, AWS and self-hosted** side by side for every component: app hosting, database, cache, queue, CDN, monitoring. Options too heavy for the team (for example Kubernetes for a team of one) are listed as "avoid" with the reason. It gives cost drivers, never prices, plus a first-deploy checklist. The service catalog is data in [references/hosting-options.json](references/hosting-options.json), so it can be updated without code changes. Details: [references/greenfield-hosting.md](references/greenfield-hosting.md).
+
 ## Install
 
 Copy this repository into your Claude skills folder, for example:
@@ -54,7 +58,7 @@ Then ask Claude something like "review this repo for scalability" or "can this a
 | --- | --- |
 | `SKILL.md` | The workflow Claude follows |
 | `references/` | Checklists (principles, app, data, infra, resilience, observability), stack notes (Node, Python, .NET/Java, frontend), cloud notes (Azure, AWS, self-hosted) and the scoring rubric |
-| `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py`, `infra_inputs.py`, `infra_compare.py` (Python 3, standard library only) |
+| `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py`, `infra_inputs.py`, `infra_compare.py`, `plan_infra.py` (Python 3, standard library only) |
 | `assets/` | Finding schema and HTML report template |
 | `examples/` | Sample `params.json`, `infrastructure.json` and `findings.json`, plus a full [sample review](examples/sample-review/) |
 | `tests/` | `run_tests.py` and fixture repos |
@@ -66,6 +70,7 @@ python scripts/inventory.py <repo> > inventory.json
 python scripts/infra_inputs.py infrastructure.json azure   # lists unanswered infrastructure questions
 python scripts/capacity.py params.json [infrastructure.json] > capacity.json
 python scripts/infra_compare.py inventory.json infrastructure.json   # file vs repo mismatches
+python scripts/plan_infra.py params.json [infrastructure.json] > infra-plan.json   # hosting plan for a new app
 python scripts/scan_signals.py <repo> > signals.json
 python scripts/render_report.py <review-folder>   # needs findings.json
 ```

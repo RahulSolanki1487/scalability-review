@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.3.0
+- Greenfield mode for apps with no hosting: `compute.service: none` skips the "what runs today" questions and asks constraints instead (operations capacity, vendor preference, region, compliance). New `scripts/plan_infra.py` builds a staged plan (launch, growth, target) from the same capacity numbers, with at least 2 instances, and compares Azure, AWS and self-hosted for every component by default. Options above the team's operations capacity or not supporting the database engine are listed as "avoid" with the reason. No prices: cost drivers only.
+- `references/hosting-options.json`: the service catalog as data (providers, components, options with ops burden and cost drivers, first-deploy checklist). `references/greenfield-hosting.md` documents the flow and judgment.
+- render_report.py adds a "Hosting plan" section (Markdown and HTML) when `infra-plan.json` exists. capacity.py now exposes `build()` so the planner reuses it.
+- Tests: catalog completeness and no prices, stages, ops filtering, engine filtering, vendor preference, greenfield questions, report sections.
+
 ## 0.2.0
 - Infrastructure inputs: the skill collects what is deployed (compute, database, cache, queue, CDN, measured numbers) from an `infrastructure.json` file, from questions, or both (file first, ask only the gaps, one message). `absent` means not asked, `null` means unknown. New `scripts/infra_inputs.py` (load, validate, list unanswered questions with cloud-specific options), `scripts/infra_compare.py` (file vs repo mismatches; the reviewer asks the user which is correct every time), `references/infrastructure-inputs.md` and `examples/infrastructure.json`.
 - capacity.py takes an optional infrastructure file: measured RPS per instance, p95 and database connection limit replace guesses (conflicts with params.json are noted, the file wins); `current` gives instances today and the gap to the target; existing cache, queue, replicas and autoscaling retire those advisory flags; current cost is compared with the budget. Report shows "Today" instances and gap.

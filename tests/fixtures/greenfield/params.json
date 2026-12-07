@@ -1,0 +1,3 @@
+{"peak_rps": 20, "growth_multiplier": 20, "horizon_months": 12, "team_size": 1, "monthly_budget_usd": 300,
+ "traffic_shape": "spiky", "workload": "read_heavy", "has_deferrable_work": true, "has_frontend": true,
+ "data_rows_now": 0, "data_growth_per_month": 100000}

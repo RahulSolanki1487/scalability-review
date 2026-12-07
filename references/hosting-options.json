@@ -1,0 +1,98 @@
+{
+  "_note": "Catalog for greenfield hosting plans, read by scripts/plan_infra.py. Options are listed best-first for a small team. 'ops' is the operations burden the team takes on (low, medium, high). No prices: cost_drivers name what the bill depends on. Service names change: the reviewer must confirm each service is currently offered and not in maintenance or retirement on the provider's site before recommending it. To add a service, add an entry here; no code change is needed.",
+  "providers": {
+    "azure": {"label": "Azure", "fit": "Strong fit for .NET, Microsoft identity and enterprise customers; managed PaaS keeps operations low.", "watch": "Several services have been renamed or replaced over time (check current names); premium tiers and Front Door carry fixed monthly costs."},
+    "aws": {"label": "AWS", "fit": "Broadest range of services and regions; mature managed databases, queues and CDN.", "watch": "More choices and a steeper learning curve for one person; data transfer, NAT gateways and cross-zone traffic often surprise the bill."},
+    "selfhosted": {"label": "Self-hosted / VPS", "fit": "Lowest cash cost at small scale and no vendor lock-in.", "watch": "You own patching, backups, failover and security. Count the team's time as a cost; a single machine is a single point of failure."}
+  },
+  "components": {
+    "compute": {
+      "label": "App hosting",
+      "options": {
+        "azure": [
+          {"service": "Azure App Service (Linux)", "ops": "low", "cost_drivers": ["plan SKU", "instance count"], "notes": "Deploy code or a container; scale out by instance count with autoscale rules; deployment slots for safe releases."},
+          {"service": "Azure Container Apps", "ops": "low", "cost_drivers": ["vCPU and memory per replica", "replica count", "requests"], "notes": "Containers with HTTP and queue-based scale rules (KEDA); can scale to zero for quiet periods."},
+          {"service": "Azure Kubernetes Service (AKS)", "ops": "high", "cost_drivers": ["node pool size", "node count", "load balancer"], "notes": "Only when you need Kubernetes features; upgrades, node pools and ingress are ongoing work."}
+        ],
+        "aws": [
+          {"service": "AWS Elastic Beanstalk", "ops": "low", "cost_drivers": ["instance type", "instance count", "load balancer"], "notes": "Upload the app; it provisions instances, load balancer and autoscaling, which you can still inspect."},
+          {"service": "Amazon ECS on AWS Fargate", "ops": "medium", "cost_drivers": ["vCPU and memory per task", "task count", "load balancer"], "notes": "Containers without managing servers; you define the task, service, load balancer and scaling policy."},
+          {"service": "Amazon EKS", "ops": "high", "cost_drivers": ["control plane", "node count", "load balancer"], "notes": "Only when you need Kubernetes features."}
+        ],
+        "selfhosted": [
+          {"service": "Two or more VMs behind a load balancer or reverse proxy (Docker Compose per VM)", "ops": "medium", "cost_drivers": ["VM size", "VM count", "load balancer"], "notes": "Simple and cheap; you handle OS patching, deploys and failover."},
+          {"service": "Single VPS with Docker Compose", "ops": "low", "single_point_of_failure": true, "cost_drivers": ["VPS size"], "notes": "Cheapest start but one machine is a single point of failure; acceptable only before availability matters."},
+          {"service": "Kubernetes you run yourself (for example k3s)", "ops": "high", "cost_drivers": ["node count", "your time"], "notes": "Only if the team already runs clusters."}
+        ]
+      }
+    },
+    "database": {
+      "label": "Database",
+      "options": {
+        "azure": [
+          {"service": "Azure Database for PostgreSQL Flexible Server", "ops": "low", "engines": ["postgres"], "cost_drivers": ["compute tier", "storage", "high availability", "backup retention"], "notes": "Managed backups and patching; built-in connection pooling option; scale the tier up before adding replicas."},
+          {"service": "Azure Database for MySQL Flexible Server", "ops": "low", "engines": ["mysql"], "cost_drivers": ["compute tier", "storage", "high availability"], "notes": "Managed MySQL with automated backups."},
+          {"service": "Azure SQL Database", "ops": "low", "engines": ["sqlserver"], "cost_drivers": ["vCore or DTU tier", "storage", "zone redundancy"], "notes": "Managed SQL Server engine with read scale-out options."},
+          {"service": "Azure Cosmos DB", "ops": "medium", "engines": ["mongodb", "nosql"], "cost_drivers": ["provisioned or autoscale throughput", "storage"], "notes": "Partition key design decides scale and cost; plan it before writing data."}
+        ],
+        "aws": [
+          {"service": "Amazon RDS", "ops": "low", "engines": ["postgres", "mysql", "sqlserver"], "cost_drivers": ["instance class", "storage", "Multi-AZ", "backup retention"], "notes": "Managed backups and patching; RDS Proxy can pool connections; read replicas when measured."},
+          {"service": "Amazon Aurora", "ops": "medium", "engines": ["postgres", "mysql"], "cost_drivers": ["instance class", "storage and I/O", "replicas"], "notes": "More scaling features than plain RDS and more cost dimensions to watch."},
+          {"service": "Amazon DynamoDB", "ops": "medium", "engines": ["nosql"], "cost_drivers": ["on-demand or provisioned capacity", "storage"], "notes": "Key design decides scale; hot partitions are the main risk."}
+        ],
+        "selfhosted": [
+          {"service": "PostgreSQL or MySQL you run yourself on a VM", "ops": "high", "cost_drivers": ["VM size and disk", "backup storage", "your time"], "notes": "You own patching, backups, restore tests and failover. For a team of one this is usually the largest hidden cost; a managed database from any provider is safer even if the rest is self-hosted."}
+        ]
+      }
+    },
+    "cache": {
+      "label": "Shared cache",
+      "options": {
+        "azure": [{"service": "Azure Managed Redis or Azure Cache for Redis (confirm which is current)", "ops": "low", "cost_drivers": ["tier and memory", "replication"], "notes": "Add only after HTTP caching and paging, when the database is still the bottleneck."}],
+        "aws": [{"service": "Amazon ElastiCache (Redis OSS or Valkey)", "ops": "low", "cost_drivers": ["node type", "node count", "replication"], "notes": "Add only when measurements show repeated reads hitting the database."}],
+        "selfhosted": [{"service": "Redis or Valkey on a separate VM or container", "ops": "medium", "cost_drivers": ["memory", "your time"], "notes": "Set memory limits and persistence deliberately."}]
+      }
+    },
+    "queue": {
+      "label": "Queue or job broker",
+      "options": {
+        "azure": [
+          {"service": "Azure Service Bus", "ops": "low", "cost_drivers": ["tier", "operations"], "notes": "Dead-letter queues built in; scale workers on queue length."},
+          {"service": "Azure Queue Storage", "ops": "low", "cost_drivers": ["storage", "operations"], "notes": "Simple and cheap when you do not need Service Bus features."}
+        ],
+        "aws": [{"service": "Amazon SQS", "ops": "low", "cost_drivers": ["requests"], "notes": "Use a dead-letter queue; scale workers on queue depth."}],
+        "selfhosted": [{"service": "RabbitMQ or a Redis-based job queue", "ops": "medium", "cost_drivers": ["VM size", "your time"], "notes": "Back up or accept loss of in-flight jobs; monitor queue depth."}]
+      }
+    },
+    "cdn": {
+      "label": "CDN or edge for static assets",
+      "options": {
+        "azure": [{"service": "Azure Front Door (CDN and WAF)", "ops": "low", "cost_drivers": ["base fee", "data transfer", "requests"], "notes": "Has fixed monthly costs; check them against the budget."}],
+        "aws": [{"service": "Amazon CloudFront with S3 for static files", "ops": "low", "cost_drivers": ["data transfer", "requests"], "notes": "Also caches cacheable API responses."}],
+        "selfhosted": [
+          {"service": "Third-party CDN in front of your servers", "ops": "low", "cost_drivers": ["plan", "data transfer"], "notes": "Works with any host."},
+          {"service": "Reverse-proxy caching (nginx, Caddy, Varnish)", "ops": "medium", "cost_drivers": ["VM size", "your time"], "notes": "No edge locations; fine for one region."}
+        ]
+      }
+    },
+    "observability": {
+      "label": "Monitoring and load testing",
+      "options": {
+        "azure": [{"service": "Application Insights with Azure Monitor and Azure Load Testing", "ops": "low", "cost_drivers": ["data ingested", "retention", "test minutes"], "notes": "Auto-instrumentation for many runtimes; set a daily data cap."}],
+        "aws": [{"service": "Amazon CloudWatch with AWS X-Ray or OpenTelemetry, load tests with k6", "ops": "low", "cost_drivers": ["metrics and logs ingested", "retention"], "notes": "Set alarms on error rate and p95; run k6 from a separate machine."}],
+        "selfhosted": [{"service": "Prometheus, Grafana and Loki (or an OpenTelemetry collector), load tests with k6", "ops": "medium", "cost_drivers": ["VM size", "storage", "your time"], "notes": "Monitor from a different machine than the one being monitored."}]
+      }
+    }
+  },
+  "checklist": [
+    "Health and readiness endpoints exist and the platform probes them.",
+    "At least two app instances, and no local state (sessions, uploads, in-memory cache) that breaks when an instance restarts.",
+    "Connection pool size is set explicitly so instances x pool stays under the database connection limit.",
+    "Configuration and secrets come from environment settings or a vault, never from the repository.",
+    "Database backups are on and one restore has been tested.",
+    "Logs are structured and sent to one place; alerts exist for error rate and p95 latency.",
+    "The top endpoints were load tested at the target RPS before the launch spike.",
+    "A rollback path exists (previous image or version kept and a documented way to redeploy it).",
+    "A budget alert is set on the account."
+  ]
+}
