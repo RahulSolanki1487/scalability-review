@@ -4,6 +4,7 @@
   "growth_multiplier": 10,
   "horizon_months": 12,
   "data_rows_now": 5000000,
+  "data_rows_table": "orders",
   "data_growth_per_month": 2000000,
   "cloud": "azure",
   "team_size": 3,

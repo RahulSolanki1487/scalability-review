@@ -7,7 +7,7 @@ description: Review a code repository for scalability against given traffic and 
 
 Audit a repo against stated load and growth numbers. Scripts do detection and math; you do the judgment (confirming findings, ranking them for this load).
 
-Work in a `scalability-review/` output folder inside the repo being reviewed (or the workspace if you cannot write there). Never modify the user's source files. Patches are suggestions only.
+Work in a `scalability-review/` output folder inside the repo being reviewed (or the workspace if you cannot write there). Never modify the user's source files. Patches are suggestions only. The folder shows up as untracked in the repo's git status: tell the user, and suggest they add `scalability-review/` to `.gitignore` or `.git/info/exclude` (do not edit those yourself). The scripts already skip this folder when scanning.
 
 ## 1. Get the parameters (do not scan before this)
 
@@ -18,12 +18,15 @@ If any input is missing, ask for all missing ones in one message, offer defaults
 | peak_rps or peak_concurrent_users | ask; estimate RPS = users / think_time_s (default 10 s) and say it is an estimate |
 | growth_multiplier, horizon_months | ask |
 | data_rows_now, data_growth_per_month | ask; if unknown, say data checks are lower confidence |
+| data_rows_table | ask which table or entity the hot routes read and that the row count refers to it. If the user cannot say, assume it is the main entity, write the assumption in the report notes and lower confidence on data findings |
 | cloud | azure, aws or selfhosted (ask) |
 | team_size, monthly_budget_usd | ask; they filter recommendations |
 | headroom | ask; default 0.5 for spiky traffic, 0.3 for steady. It multiplies the target (RPS x growth x (1 + headroom)) |
 | has_deferrable_work | unknown until you read the code; set true or false in params.json after step 2 or 4, then re-run capacity.py |
-| traffic_shape | spiky |
-| workload | read_heavy |
+| traffic_shape | spiky (use the default without asking; state it in the report notes) |
+| workload | read_heavy (same: use the default, state it in the report notes) |
+
+Ask about everything else above; only these two may be defaulted silently. Record every default or assumption you used in `scalability-review/notes.md` so the report shows it.
 
 ## 2. Discover the repo
 
@@ -45,7 +48,7 @@ Work through, in order: `references/principles.md`, `app-layer.md`, `data-layer.
 
 ## 5. Score
 
-Write each finding to `scalability-review/findings.json` as a list following `assets/finding-schema.json`. Score using `references/scoring.md`. Every finding needs file and line evidence, why it matters at the stated load, a recommendation and a way to verify.
+Write each finding to `scalability-review/findings.json` as a list following `assets/finding-schema.json`. The id prefix must match the layer (APP=app, DATA=data, INFRA=infra, RES=resilience, OBS=observability, FE=frontend), numbered per prefix; `render_report.py` rejects a mismatch. Score using `references/scoring.md`. Every finding needs file and line evidence, why it matters at the stated load, a recommendation and a way to verify.
 
 ## 6. Report
 

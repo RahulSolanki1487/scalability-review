@@ -15,6 +15,7 @@ TEMPLATE = os.path.join(HERE, "..", "assets", "report-template.html")
 BUCKET_TITLES = {"fix_now": "Fix now", "plan_next": "Plan next", "watch": "Watch and measure"}
 URG = {"now": 0, "before_3x": 1, "before_target": 2}
 CONF = {"high": 0, "medium": 1, "low": 2}
+PREFIX_LAYER = {"APP": "app", "DATA": "data", "INFRA": "infra", "RES": "resilience", "OBS": "observability", "FE": "frontend"}
 DIAGRAM_NODES = [  # (label, layers)
     ("Client and CDN", ["frontend"]),
     ("Load balancer and scaling", ["infra"]),
@@ -182,6 +183,9 @@ def main(d):
         missing = [k for k in required if k not in f]
         if missing:
             sys.exit(f"finding {f.get('id', '?')} missing fields: {missing}")
+        want = PREFIX_LAYER.get(f["id"].split("-")[0])
+        if want and want != f["layer"]:
+            sys.exit(f"finding {f['id']} has layer '{f['layer']}' but its prefix means '{want}': rename the id or fix the layer")
         if not f["evidence"]:
             sys.exit(f"finding {f['id']} has no evidence (no evidence, no finding)")
     params, cap = load(d, "params.json", {}), load(d, "capacity.json")

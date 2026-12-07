@@ -4,7 +4,7 @@
   "type": "object",
   "required": ["id", "title", "layer", "evidence", "why_it_matters", "impact", "effort", "urgency", "confidence", "recommendation", "verify"],
   "properties": {
-    "id": {"type": "string", "description": "Stable id such as DATA-03"},
+    "id": {"type": "string", "description": "Stable id such as DATA-03. Prefix matches layer: APP=app, DATA=data, INFRA=infra, RES=resilience, OBS=observability, FE=frontend"},
     "title": {"type": "string"},
     "layer": {"enum": ["app", "data", "infra", "resilience", "observability", "frontend"]},
     "evidence": {
