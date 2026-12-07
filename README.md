@@ -88,3 +88,7 @@ Planted-problem fixtures must be found, well-configured fixtures must produce no
 - The scanner is pattern-based. It cannot see absences (no queue, one instance) except through the inventory hints, and it cannot measure anything.
 - Capacity numbers and thresholds are rules of thumb. Load-test before relying on them.
 - Support dates for runtimes and frameworks are looked up at review time, not hard-coded.
+
+## License
+
+[MIT](LICENSE)
