@@ -120,6 +120,67 @@ with tempfile.TemporaryDirectory() as td:
     cmp4 = json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), inv_has, tmp_json(td, "ok.json", {"cache": {"present": True}, "queue": {"present": True}})))
     check("compare: matching file and repo give no mismatches", cmp4["mismatches"] == [] and cmp4["not_checked"])
 
+# ---- greenfield hosting plan
+gf_params = os.path.join(ROOT, "tests", "fixtures", "greenfield", "params.json")
+catalog = json.load(open(os.path.join(ROOT, "references", "hosting-options.json"), encoding="utf-8"))
+check("catalog: every component lists all three providers with complete options",
+      all(set(c["options"]) == {"azure", "aws", "selfhosted"} and all(o["ops"] in ("low", "medium", "high") and o["service"] and o["notes"] and isinstance(o["cost_drivers"], list) and o["cost_drivers"]
+          for opts in c["options"].values() for o in opts) for c in catalog["components"].values()))
+check("catalog: contains no prices", "$" not in open(os.path.join(ROOT, "references", "hosting-options.json"), encoding="utf-8").read())
+
+
+def plan_for(params_path, infra=None):
+    with tempfile.TemporaryDirectory() as td:
+        args = [os.path.join(ROOT, "scripts", "plan_infra.py"), params_path]
+        if infra is not None:
+            args.append(tmp_json(td, "i.json", infra))
+        return json.loads(run(*args))
+
+
+plan = plan_for(gf_params, {"compute": {"service": "none"}})
+caps = json.loads(run(os.path.join(ROOT, "scripts", "capacity.py"), gf_params))
+check("plan: stages are Launch, Growth, Target for 20x growth", [s["name"] for s in plan["stages"]] == ["Launch", "Growth", "Target"])
+check("plan: the Target stage matches capacity.py and every stage has at least 2 instances",
+      plan["stages"][-1]["target_rps"] == caps["targets"]["target_rps"] and all(s["instances"] >= 2 for s in plan["stages"]))
+az = plan["components"]["compute"]["clouds"]["azure"]
+check("plan: a team of 1 gets App Service first and AKS is avoided with a reason",
+      az["primary"]["service"].startswith("Azure App Service") and any("AKS" in a["service"] and "operations capacity" in a["why"] for a in az["avoid"]))
+check("plan: self-hosted database is not offered at low ops, but a closest option is named",
+      plan["components"]["database"]["clouds"]["selfhosted"]["primary"] is None and plan["components"]["database"]["clouds"]["selfhosted"]["closest"])
+check("plan: queue is included once deferrable work is confirmed at 500+ RPS",
+      next(c for c in plan["stages"][-1]["components"] if c["component"] == "queue")["status"] == "include")
+check("plan: the single-VPS option is called out as a single point of failure", any("single machine" in n for n in plan["notes"]))
+high = plan_for(gf_params, {"constraints": {"ops_capacity": "high", "vendor_preference": "aws"}})
+check("plan: high ops capacity allows AKS and self-run databases", not any("AKS" in a["service"] for a in high["components"]["compute"]["clouds"]["azure"]["avoid"])
+      and high["components"]["database"]["clouds"]["selfhosted"]["primary"])
+check("plan: the preferred vendor is marked and all three providers are always compared",
+      high["providers"]["aws"]["preferred"] and not high["providers"]["azure"]["preferred"] and set(high["providers"]) == {"azure", "aws", "selfhosted"})
+sqlp = plan_for(gf_params, {"database": {"engine": "sqlserver"}})
+sdb = sqlp["components"]["database"]["clouds"]["azure"]
+check("plan: the database engine filters options", sdb["primary"]["service"] == "Azure SQL Database" and any("does not support sqlserver" in a["why"] for a in sdb["avoid"]))
+check("plan: unknown ops capacity is derived from team size and flagged", plan["inputs"]["ops_capacity"] == "low" and any("derived from team_size" in n for n in plan["notes"]))
+
+gq = {q["path"] for q in infra_questions({"compute": {"service": "none"}})["missing"]}
+check("greenfield questions: skips today's-infrastructure questions and asks constraints",
+      "compute.sku" not in gq and "measured.rps_per_instance" not in gq and {"constraints.ops_capacity", "constraints.region", "constraints.compliance", "constraints.vendor_preference"} <= gq)
+check("greenfield questions: constraints are not asked for an existing deployment", not any(p.startswith("constraints.") for p in
+      {q["path"] for q in infra_questions({"compute": {"service": "app_service"}})["missing"]}))
+
+with tempfile.TemporaryDirectory() as gd:
+    for src_name, dst_name in [(gf_params, "params.json")]:
+        with open(src_name, encoding="utf-8") as src, open(os.path.join(gd, dst_name), "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+    with open(os.path.join(ROOT, "examples", "findings.json"), encoding="utf-8") as src, open(os.path.join(gd, "findings.json"), "w", encoding="utf-8") as dst:
+        dst.write(src.read())
+    with open(os.path.join(gd, "infra-plan.json"), "w") as fh:
+        fh.write(run(os.path.join(ROOT, "scripts", "plan_infra.py"), os.path.join(gd, "params.json")))
+    run(os.path.join(ROOT, "scripts", "render_report.py"), gd)
+    gmd = open(os.path.join(gd, "scalability-report.md"), encoding="utf-8").read()
+    ghtml = open(os.path.join(gd, "scalability-report.html"), encoding="utf-8").read()
+    check("report: markdown has the hosting plan with a provider comparison table",
+          "## Hosting plan (new app, no hosting yet)" in gmd and "| Component | Azure | AWS | Self-hosted |" in gmd and "First-deploy checklist" in gmd)
+    check("report: html has the hosting plan and no unreplaced placeholders", "Hosting plan" in ghtml and "{{" not in ghtml)
+
 inv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), fixture))
 check("inventory detects node", "node" in inv["stacks"])
 check("inventory flags missing queue", any("queue" in h for h in inv["absence_hints"]))
@@ -194,6 +255,7 @@ with tempfile.TemporaryDirectory() as sd:
 skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
 check("SKILL.md: wires in infrastructure inputs and always asks on conflicts",
       "infra_inputs.py" in skill and "infra_compare.py" in skill and "every time" in skill)
+check("SKILL.md: has a greenfield mode that compares all three providers", "plan_infra.py" in skill and "Greenfield" in skill and "Azure, AWS and self-hosted" in skill)
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
 check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)

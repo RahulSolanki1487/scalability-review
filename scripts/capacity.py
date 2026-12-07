@@ -44,12 +44,9 @@ def apply_infrastructure(p, infra, notes):
     return p
 
 
-def main(path, infra_path=None):
-    with open(path, encoding="utf-8") as f:
-        p = json.load(f)
-
+def build(p, infra):
+    """Compute the capacity document from a params dict and an infrastructure dict (no I/O)."""
     notes = []
-    infra = load_infrastructure(infra_path) if infra_path else {}
     p = apply_infrastructure(p, infra, notes)
     spiky = str(p.get("traffic_shape", "spiky")).lower() == "spiky"
     workload = str(p.get("workload", "read_heavy")).lower()
@@ -164,7 +161,14 @@ def main(path, infra_path=None):
         "notes": notes,
         "disclaimer": "Thresholds are rules of thumb. Calibrate with load tests.",
     }
-    json.dump(out, sys.stdout, indent=2)
+    return out
+
+
+def main(path, infra_path=None):
+    with open(path, encoding="utf-8") as f:
+        p = json.load(f)
+    infra = load_infrastructure(infra_path) if infra_path else {}
+    json.dump(build(p, infra), sys.stdout, indent=2)
     print()
 
 

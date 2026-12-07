@@ -3,7 +3,7 @@
 
 Usage: python render_report.py <review-dir>
 Reads in <review-dir>: findings.json (required), params.json, capacity.json,
-inventory.json, notes.md (optional coverage notes). Stdlib only.
+inventory.json, infra-plan.json (greenfield hosting plan), notes.md (optional coverage notes). Stdlib only.
 """
 import html
 import json
@@ -60,7 +60,7 @@ def evidence_text(f):
     return "; ".join(f"{v['file']}:{v['lines']}" + (f" ({v['note']})" if v.get("note") else "") for v in f["evidence"])
 
 
-def md(findings, params, cap, notes):
+def md(findings, params, cap, notes, plan=None):
     out = ["# Scalability review", ""]
     if cap:
         t, i = cap["targets"], cap["inputs"]
@@ -100,6 +100,8 @@ def md(findings, params, cap, notes):
             if f.get("patch"):
                 out.append(f"- Suggested patch: `{f['patch']}` (not applied)")
             out += [f"- Verify: {f['verify']}", ""]
+    if plan:
+        out += [plan_md(plan)]
     out += ["## Load-test plan", "",
             "1. Pick the 3-5 busiest or riskiest endpoints.",
             "2. Ramp to today's peak, then to the target RPS; hold 10+ minutes.",
@@ -109,6 +111,71 @@ def md(findings, params, cap, notes):
     out += ["## Coverage and caveats", "", notes or "Coverage notes not provided. List what was read and skipped.",
             "", "Thresholds and capacity figures are rules of thumb, not measurements.", ""]
     return "\n".join(out)
+
+
+STATUS_LABEL = {"include": "include", "consider": "consider", "not_yet": "not yet"}
+
+
+def option_text(choice):
+    """One cell for a provider: the primary pick, or the closest option with a warning when nothing fits."""
+    if choice["primary"]:
+        p = choice["primary"]
+        return f"{p['service']} (ops {p['ops']})"
+    c = choice.get("closest")
+    return f"nothing fits your operations capacity; closest: {c['service']} (ops {c['ops']})" if c else "none listed"
+
+
+def plan_md(plan):
+    i = plan["inputs"]
+    out = ["## Hosting plan (new app, no hosting yet)", "",
+           f"Operations capacity: **{i['ops_capacity']}** ({i['ops_capacity_source']}). Vendor preference: {i['vendor_preference'] or 'none'}. "
+           f"Region: {i['region'] or 'not given'}. Compliance: {i['compliance'] or 'not given'}.", "",
+           "### Stages", "", "| Stage | Growth | Target RPS | Instances | DB connections | Move up when |", "| --- | --- | --- | --- | --- | --- |"]
+    for s in plan["stages"]:
+        out.append(f"| {s['name']} | x{s['growth_multiplier']:g} | {s['target_rps']} | {s['instances']}{'' if s['verified'] else ' (unverified)'} | "
+                   f"{s['db_connections']}{'' if s['verified'] else ' (unverified)'} | {s['move_up_when']} |")
+    out += ["", "### Components by stage", ""]
+    for s in plan["stages"]:
+        out.append(f"**{s['name']}:** " + "; ".join(f"{c['component'].replace('_', ' ')} {STATUS_LABEL[c['status']]}" for c in s["components"]))
+        out.append("")
+    out += ["### Options by provider (no prices; check cost drivers against current pricing)", "",
+            "| Component | Azure | AWS | Self-hosted |", "| --- | --- | --- | --- |"]
+    for comp in plan["components"].values():
+        out.append(f"| {comp['label']} | " + " | ".join(option_text(comp["clouds"][c]) for c in ("azure", "aws", "selfhosted")) + " |")
+    out.append("")
+    for comp in plan["components"].values():
+        for cloud, choice in comp["clouds"].items():
+            p = choice["primary"] or choice.get("closest")
+            if p:
+                also = f" Also: {', '.join(o['service'] for o in choice['also'])}." if choice["also"] else ""
+                avoid = f" Avoid at your capacity: {'; '.join(a['service'] + ' (' + a['why'] + ')' for a in choice['avoid'])}." if choice["avoid"] else ""
+                out.append(f"- {comp['label']}, {plan['providers'][cloud]['label']}: {p['notes']} Cost drivers: {', '.join(p['cost_drivers'])}.{also}{avoid}")
+        if comp.get("note"):
+            out.append(f"- {comp['label']}: {comp['note']}")
+    out += ["", "### Providers at a glance", ""]
+    for c, v in plan["providers"].items():
+        out.append(f"- **{v['label']}**{' (your preference)' if v['preferred'] else ''}: {v['fit']} Watch: {v['watch']}")
+    out += ["", "### First-deploy checklist", ""] + [f"- [ ] {x}" for x in plan["checklist"]]
+    out += ["", "### Notes", ""] + [f"- {n}" for n in plan["notes"]] + [""]
+    return "\n".join(out)
+
+
+def plan_html(plan):
+    rows = "".join(f"<tr><td>{e(s['name'])}</td><td>x{s['growth_multiplier']:g}</td><td>{s['target_rps']}</td><td>{s['instances']}</td>"
+                   f"<td>{s['db_connections']}</td><td>{e(s['move_up_when'])}</td></tr>" for s in plan["stages"])
+    comp_rows = "".join(f"<tr><td>{e(c['label'])}</td>" + "".join(f"<td>{e(option_text(c['clouds'][k]))}</td>" for k in ("azure", "aws", "selfhosted")) + "</tr>"
+                        for c in plan["components"].values())
+    prov = "".join(f"<li><strong>{e(v['label'])}</strong>{' (your preference)' if v['preferred'] else ''}: {e(v['fit'])} <em>Watch:</em> {e(v['watch'])}</li>"
+                   for v in plan["providers"].values())
+    checks = "".join(f"<li>{e(x)}</li>" for x in plan["checklist"])
+    notes = "".join(f"<li>{e(n)}</li>" for n in plan["notes"])
+    return ('<div class="card mb-4"><div class="card-body"><h2 class="h5">Hosting plan (new app, no hosting yet)</h2>'
+            f'<p class="small text-muted">Operations capacity: {e(plan["inputs"]["ops_capacity"])} ({e(plan["inputs"]["ops_capacity_source"])}). No prices: check cost drivers against current provider pricing.</p>'
+            '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Stage</th><th>Growth</th><th>Target RPS</th><th>Instances</th><th>DB connections</th><th>Move up when</th></tr></thead>'
+            f'<tbody>{rows}</tbody></table></div>'
+            '<div class="table-responsive"><table class="table table-sm"><thead><tr><th>Component</th><th>Azure</th><th>AWS</th><th>Self-hosted</th></tr></thead>'
+            f'<tbody>{comp_rows}</tbody></table></div><ul class="small">{prov}</ul>'
+            f'<h3 class="h6">First-deploy checklist</h3><ul class="small">{checks}</ul><h3 class="h6">Notes</h3><ul class="small">{notes}</ul></div></div>')
 
 
 def diagram(findings):
@@ -135,7 +202,7 @@ def diagram(findings):
     return "".join(parts)
 
 
-def render_html(findings, params, cap, notes):
+def render_html(findings, params, cap, notes, plan=None):
     ranked = sorted(findings, key=score)
     with open(TEMPLATE, encoding="utf-8") as f:
         tpl = f.read()
@@ -172,7 +239,7 @@ def render_html(findings, params, cap, notes):
     notes_html += "<p class='small text-muted mt-2'>Thresholds and capacity figures are rules of thumb, not measurements.</p>"
     sub = f"Cloud: {params.get('cloud', '?')} | growth x{params.get('growth_multiplier', '?')} over {params.get('horizon_months', '?')} months" if params else ""
     repl = {"TITLE": "Scalability review", "SUBTITLE": e(sub), "TILES": "".join(tiles), "DIAGRAM": diagram(findings),
-            "BUCKETS": "".join(buckets), "TABLE": table, "NOTES": notes_html}
+            "BUCKETS": "".join(buckets), "PLAN": plan_html(plan) if plan else "", "TABLE": table, "NOTES": notes_html}
     for k, v in repl.items():
         tpl = tpl.replace("{{" + k + "}}", v)
     return tpl
@@ -192,13 +259,13 @@ def main(d):
             sys.exit(f"finding {f['id']} has layer '{f['layer']}' but its prefix means '{want}': rename the id or fix the layer")
         if not f["evidence"]:
             sys.exit(f"finding {f['id']} has no evidence (no evidence, no finding)")
-    params, cap = load(d, "params.json", {}), load(d, "capacity.json")
+    params, cap, plan = load(d, "params.json", {}), load(d, "capacity.json"), load(d, "infra-plan.json")
     notes_path = os.path.join(d, "notes.md")
     notes = open(notes_path, encoding="utf-8").read() if os.path.exists(notes_path) else ""
     with open(os.path.join(d, "scalability-report.md"), "w", encoding="utf-8") as f:
-        f.write(md(findings, params, cap, notes))
+        f.write(md(findings, params, cap, notes, plan))
     with open(os.path.join(d, "scalability-report.html"), "w", encoding="utf-8") as f:
-        f.write(render_html(findings, params, cap, notes))
+        f.write(render_html(findings, params, cap, notes, plan))
     print("wrote scalability-report.md and scalability-report.html in", d)
 
 

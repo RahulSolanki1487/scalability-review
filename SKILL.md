@@ -32,6 +32,10 @@ Ask about everything else above; only these two may be defaulted silently. Recor
 
 Better recommendations need to know what is deployed. Read `references/infrastructure-inputs.md`. If the user gives an infrastructure file (or `scalability-review/infrastructure.json` exists), use it; run `python scripts/infra_inputs.py scalability-review/infrastructure.json <cloud>` and ask only the questions in its `missing` list, in the same single message as the other step-1 questions. Save the answers to `scalability-review/infrastructure.json` (see `examples/infrastructure.json`). "Unknown" is a valid answer (save `null`). Never edit a file the user supplied: copy it first.
 
+### Greenfield mode (the app has no hosting yet)
+
+If the user has no hosting (they say so, or `compute.service` is `none` in `infrastructure.json`), read `references/greenfield-hosting.md`. Ask the greenfield questions that `infra_inputs.py` lists (operations capacity, provider preference, region, compliance) in the same single message, then compare Azure, AWS and self-hosted by default, whatever `cloud` says. `cloud` becomes a preference, not a filter. Skip the "what runs today" questions.
+
 ## 2. Discover the repo
 
 Run `python scripts/inventory.py <repo> > scalability-review/inventory.json`. If you cannot run scripts, build the same inventory by hand: list the root, read manifests, search for the file names the script looks for.
@@ -46,7 +50,7 @@ Load only the references that match: `references/stack-*.md` for detected stacks
 
 ## 3. Compute targets
 
-Run `python scripts/capacity.py scalability-review/params.json [scalability-review/infrastructure.json] > scalability-review/capacity.json` (include the infrastructure file when you have one: measured values replace guesses and `current` shows the gap to the target). Use these numbers when judging every finding. `flags` are advisory: a `candidate` needs confirmation in the code or against team size and budget before it becomes a finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
+Run `python scripts/capacity.py scalability-review/params.json [scalability-review/infrastructure.json] > scalability-review/capacity.json` (include the infrastructure file when you have one: measured values replace guesses and `current` shows the gap to the target). In greenfield mode also run `python scripts/plan_infra.py scalability-review/params.json [scalability-review/infrastructure.json] > scalability-review/infra-plan.json`: a staged hosting plan (launch, growth, target) with the options on Azure, AWS and self-hosted side by side, the ones to avoid at the team's operations capacity, and a first-deploy checklist. `render_report.py` adds it to the report. Use these numbers when judging every finding. `flags` are advisory: a `candidate` needs confirmation in the code or against team size and budget before it becomes a finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
 
 ## 4. Check the code
 
@@ -69,5 +73,6 @@ Run `python scripts/render_report.py scalability-review/` to produce `scalabilit
 - Prefer caching, indexes, pooling, queues and scaling out the existing app before microservices, sharding or a distributed database.
 - Respect team size and budget. Name a cheaper option when one exists.
 - Schema changes on large tables get a written plan with a rollback step, not a diff.
+- Greenfield plans give no prices. Name cost drivers and tell the user to check current provider pricing against the budget. Confirm each recommended service is currently offered (a web search if you have one) before you present it; if you cannot, say "availability not checked".
 - End with a load-test plan that verifies the top fixes (target RPS, p95 goal, endpoints).
 - If the repo is well built, say so and report few findings. Do not pad.
