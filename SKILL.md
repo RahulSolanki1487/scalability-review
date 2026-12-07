@@ -1,0 +1,60 @@
+---
+name: scalability-review
+description: Review a code repository for scalability against given traffic and growth targets and return a ranked list of fixes. Use when the user asks to make an app scalable, prepare for more users or traffic, find bottlenecks, plan for growth, review architecture for scale, or estimate capacity for a repo. Covers Node/TypeScript, Python, .NET, Java backends and Angular, React, Vue frontends on Azure, AWS or self-hosted.
+---
+
+# Scalability review
+
+Audit a repo against stated load and growth numbers. Scripts do detection and math; you do the judgment (confirming findings, ranking them for this load).
+
+Work in a `scalability-review/` output folder inside the repo being reviewed (or the workspace if you cannot write there). Never modify the user's source files. Patches are suggestions only.
+
+## 1. Get the parameters (do not scan before this)
+
+If any input is missing, ask for all missing ones in one message, offer defaults, then save `scalability-review/params.json` (see `examples/params.json`).
+
+| Input | Default if unknown |
+| --- | --- |
+| peak_rps or peak_concurrent_users | ask; estimate RPS = users / think_time_s (default 10 s) and say it is an estimate |
+| growth_multiplier, horizon_months | ask |
+| data_rows_now, data_growth_per_month | ask; if unknown, say data checks are lower confidence |
+| cloud | azure, aws or selfhosted (ask) |
+| team_size, monthly_budget_usd | ask; they filter recommendations |
+| traffic_shape | spiky |
+| workload | read_heavy |
+
+## 2. Discover the repo
+
+Run `python scripts/inventory.py <repo> > scalability-review/inventory.json`. If you cannot run scripts, build the same inventory by hand: list the root, read manifests, search for the file names the script looks for.
+
+Then read the entry points (routes, jobs, consumers) and the 3-4 busiest modules (most routes, most queries). Record what you read and what you skipped; the report must state coverage.
+
+Load only the references that match: `references/stack-*.md` for detected stacks, `references/cloud-*.md` for the cloud.
+
+## 3. Compute targets
+
+Run `python scripts/capacity.py scalability-review/params.json > scalability-review/capacity.json`. Use these numbers when judging every finding. Any figure that depends on the guessed per-instance RPS is "unverified, measure with a load test".
+
+## 4. Check the code
+
+Run `python scripts/scan_signals.py <repo> > scalability-review/signals.json` for candidate hits. Test code is skipped (the output has `skipped_test_files`; mention it in the coverage notes). A hit is only a candidate. Read the code, keep it only if the code confirms it and the targets make it matter (an N+1 on an admin page used 20 times a day is noise; the same pattern on a route that must serve 400 RPS is critical).
+
+Work through, in order: `references/principles.md`, `app-layer.md`, `data-layer.md`, `infra.md`, `resilience.md`, `observability.md`. Check what the scanner cannot see too (missing autoscaling, no queue, single instance).
+
+## 5. Score
+
+Write each finding to `scalability-review/findings.json` as a list following `assets/finding-schema.json`. Score using `references/scoring.md`. Every finding needs file and line evidence, why it matters at the stated load, a recommendation and a way to verify.
+
+## 6. Report
+
+Run `python scripts/render_report.py scalability-review/` to produce `scalability-report.md` and `scalability-report.html`. Put suggested diffs for quick wins in `scalability-review/patches/<finding-id>.diff` (never apply them). Give the user the top five findings in your reply and point to the files.
+
+## Rules
+
+- No evidence, no finding. Cite file and line range.
+- Separate what you saw in code from what needs measuring. Never invent traffic, latency, cost or capacity figures.
+- Prefer caching, indexes, pooling, queues and scaling out the existing app before microservices, sharding or a distributed database.
+- Respect team size and budget. Name a cheaper option when one exists.
+- Schema changes on large tables get a written plan with a rollback step, not a diff.
+- End with a load-test plan that verifies the top fixes (target RPS, p95 goal, endpoints).
+- If the repo is well built, say so and report few findings. Do not pad.

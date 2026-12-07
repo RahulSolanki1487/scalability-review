@@ -1,0 +1,46 @@
+[
+  {
+    "id": "DATA-01",
+    "title": "N+1 query when listing orders",
+    "layer": "data",
+    "evidence": [{"file": "src/orders/list.ts", "lines": "41-58", "note": "query inside a loop over orders"}],
+    "why_it_matters": "GET /orders is the busiest route; each call runs one query per order.",
+    "breaks_at": "about 150 RPS (estimate, measure)",
+    "impact": 5, "effort": 2, "urgency": "now", "confidence": "high", "fits_constraints": true,
+    "recommendation": "Load items with one joined query and add an index on order_items.order_id.",
+    "patch": "patches/DATA-01.diff",
+    "verify": "Load test GET /orders at 400 RPS, p95 under 300 ms."
+  },
+  {
+    "id": "APP-01",
+    "title": "Sessions stored in process memory",
+    "layer": "app",
+    "evidence": [{"file": "src/server.ts", "lines": "12-20", "note": "express-session with default MemoryStore"}],
+    "why_it_matters": "Scaling past one instance logs users out or needs sticky sessions.",
+    "breaks_at": "as soon as a second instance is added",
+    "impact": 5, "effort": 2, "urgency": "now", "confidence": "high", "fits_constraints": true,
+    "recommendation": "Move sessions to Redis (Azure Cache for Redis) or switch to signed tokens."
+    ,"verify": "Run two instances behind a load balancer and confirm login survives instance restarts."
+  },
+  {
+    "id": "INFRA-01",
+    "title": "No autoscaling or multiple instances configured",
+    "layer": "infra",
+    "evidence": [{"file": "infra/main.bicep", "lines": "30-45", "note": "App Service plan with fixed capacity 1"}],
+    "why_it_matters": "Target is 5,200 RPS with spiky traffic; one instance is a single point of failure.",
+    "breaks_at": "unknown, measure",
+    "impact": 4, "effort": 3, "urgency": "before_3x", "confidence": "medium", "fits_constraints": true,
+    "recommendation": "Run 2+ instances with autoscale rules on CPU and request count after sessions are externalized.",
+    "verify": "Stress test and watch scale-out time against spike duration."
+  },
+  {
+    "id": "OBS-01",
+    "title": "No load test or tracing in the repo",
+    "layer": "observability",
+    "evidence": [{"file": "package.json", "lines": "1-60", "note": "no k6, Artillery or OpenTelemetry dependency"}],
+    "why_it_matters": "Capacity numbers are unverified without a measured per-instance RPS.",
+    "impact": 3, "effort": 2, "urgency": "now", "confidence": "medium", "fits_constraints": true,
+    "recommendation": "Add a k6 script for the top endpoints and OpenTelemetry traces.",
+    "verify": "Measured RPS per instance recorded in params.json."
+  }
+]

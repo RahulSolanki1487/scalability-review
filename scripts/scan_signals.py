@@ -1,0 +1,144 @@
+#!/usr/bin/env python3
+"""Scan a repo for scalability anti-pattern candidates.
+
+Usage: python scan_signals.py <repo-path> > signals.json
+Stdlib only. Every hit is a CANDIDATE: read the code before reporting it.
+Add patterns to PATTERNS; keep each one narrow to limit false positives.
+"""
+import json
+import os
+import re
+import sys
+
+SKIP_DIRS = {".git", "node_modules", "bin", "obj", "dist", "build", ".venv", "venv",
+             "__pycache__", ".next", ".angular", "target", "vendor", "scalability-review"}
+# Test code is not production load: skip these directories and file names.
+TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e", "__mocks__"}
+TEST_FILE_RE = re.compile(r"(^test_.*\.py$|_test\.py$|\.(test|spec)\.[jt]sx?$|[a-z0-9](Tests?|IT)\.(java|kt|cs)$)")
+MAX_FILE = 600_000
+MAX_HITS_PER_ID = 60
+JS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue"}
+PY = {".py"}
+CS = {".cs"}
+JV = {".java", ".kt"}
+SRC = JS | PY | CS | JV
+
+# id, layer, title, regex, extensions, why
+PATTERNS = [
+    ("APP-BLOCK", "app", "Synchronous I/O in server code", r"\b(readFileSync|writeFileSync|execSync|spawnSync)\b", JS,
+     "Blocks the event loop; throughput collapses under concurrency."),
+    ("APP-BLOCK", "app", "Blocking call on async result", r"\.(Result|GetAwaiter\(\)\.GetResult\(\))\b|\.Wait\(\)", CS,
+     "Thread-pool starvation under load."),
+    ("APP-BLOCK", "app", "time.sleep in server code", r"\btime\.sleep\(", PY,
+     "Blocks a worker; fatal inside async routes."),
+    ("APP-STATE", "app", "In-memory state/session/cache", r"MemoryStore|LocMemCache|IMemoryCache|ConcurrentHashMap<|lru_cache|stickySession|ARRAffinity|SessionAffinity", SRC,
+     "Per-instance state breaks when scaled out; check whether it is only a cache."),
+    ("APP-STATE", "app", "Local file writes for uploads", r"\b(multer\(\{\s*dest|diskStorage|save\(.*\.(jpg|png|pdf)|Path\.Combine\(.*wwwroot)", SRC,
+     "Local disk is not shared between instances."),
+    ("DATA-UNBOUNDED", "data", "Unbounded SELECT *", r"(?i)select\s+\*\s+from", SRC,
+     "Fetches every column; add projection and paging."),
+    ("DATA-UNBOUNDED", "data", "find-all without paging", r"\.(findAll|findMany|find_all)\(\s*\)|\.objects\.all\(\)|\.ToList\(\)|\.all\(\)\s*$", SRC,
+     "Loads whole tables as they grow."),
+    ("DATA-POOL", "data", "Direct connection creation", r"createConnection\(|psycopg2\.connect\(|new SqlConnection\(|DriverManager\.getConnection\(|mysql\.connector\.connect\(", SRC,
+     "Check connections are pooled and pool size x instances stays under the DB limit."),
+    ("RES-TIMEOUT", "resilience", "HTTP call without timeout", r"\brequests\.(get|post|put|delete|patch)\((?!.*timeout)", PY,
+     "A slow dependency ties up workers indefinitely."),
+    ("RES-TIMEOUT", "resilience", "New HttpClient per use", r"new HttpClient\(", CS,
+     "Socket exhaustion; use IHttpClientFactory with timeout/retry policies."),
+    ("OBS-LOGS", "observability", "Unstructured logging", r"\bconsole\.log\(|\bprint\(|System\.out\.println\(|Console\.WriteLine\(", SRC,
+     "Hard to search and correlate at scale (report count, not every hit)."),
+    ("FE-BUNDLE", "frontend", "Whole-library import", r"from\s+['\"](lodash|moment|rxjs/Rx)['\"]|require\(['\"](lodash|moment)['\"]\)", JS,
+     "Large bundle; import specific functions or use lighter libraries."),
+    ("FE-POLL", "frontend", "Polling loop", r"setInterval\(", JS,
+     "Check if it calls the API; use push or longer intervals with backoff."),
+]
+COMPILED = [(i, l, t, re.compile(r), e, w) for i, l, t, r, e, w in PATTERNS]
+LOOP_RE = {
+    "js": re.compile(r"\b(for|while)\s*\(|\.forEach\(|\.map\("),
+    "py": re.compile(r"^\s*(for|while)\s"),
+    "cs": re.compile(r"\b(foreach|for|while)\s*\("),
+    "jv": re.compile(r"\b(for|while)\s*\(|\.forEach\("),
+}
+QUERY_RE = re.compile(r"\.(find|findOne|findUnique|findFirst|findById|query|execute|get|first|filter|select|"
+                      r"FirstOrDefault|Single|Load|getOne|getById|save)\w*\(|\bfetch\(|axios\.|requests\.|"
+                      r"HttpClient|\.(Get|Post)Async\(")
+
+
+def is_test_path(rel):
+    parts = rel.lower().split("/")
+    if any(d in TEST_DIRS for d in parts[:-1]):
+        return True
+    return bool(TEST_FILE_RE.search(rel.split("/")[-1]))
+
+
+def kind(ext):
+    return "js" if ext in JS else "py" if ext in PY else "cs" if ext in CS else "jv" if ext in JV else None
+
+
+def scan_file(path, rel, hits, counts):
+    ext = os.path.splitext(path)[1].lower()
+    if ext not in SRC:
+        return
+    try:
+        if os.path.getsize(path) > MAX_FILE:
+            return
+        with open(path, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.read().splitlines()
+    except OSError:
+        return
+    k = kind(ext)
+    is_async_py = ext in PY and any("async def" in ln for ln in lines)
+    for n, line in enumerate(lines, 1):
+        stripped = line.strip()
+        if not stripped or stripped.startswith(("//", "#", "*", "/*")):
+            continue
+        for pid, layer, title, rx, exts, why in COMPILED:
+            if ext not in exts or not rx.search(line):
+                continue
+            if pid == "APP-BLOCK" and ext in PY and not is_async_py:
+                continue
+            add(hits, counts, pid, layer, title, why, rel, n, stripped)
+        # Query or remote call inside a loop (N+1 candidate)
+        if k and QUERY_RE.search(line) and not LOOP_RE[k].search(line):
+            window = lines[max(0, n - 5):n - 1]
+            if any(LOOP_RE[k].search(w) for w in window):
+                add(hits, counts, "DATA-N1", "data", "Query or call inside a loop",
+                    "Possible N+1: one query/call per item. Confirm it is a loop over data rows.",
+                    rel, n, stripped)
+        if k == "js" and "await " in line and any(re.search(r"\bfor\s*\(|\bfor\s+await", w)
+                                                  for w in lines[max(0, n - 3):n - 1]):
+            add(hits, counts, "APP-LOOPAWAIT", "app", "await inside loop",
+                "Sequential awaits per item; batch or run with bounded concurrency.", rel, n, stripped)
+
+
+def add(hits, counts, pid, layer, title, why, rel, n, snippet):
+    counts[pid] = counts.get(pid, 0) + 1
+    if sum(1 for h in hits if h["id"] == pid) < MAX_HITS_PER_ID:
+        hits.append({"id": pid, "layer": layer, "title": title, "file": rel, "line": n,
+                     "snippet": snippet[:160], "why": why})
+
+
+def main(root):
+    root = os.path.abspath(root)
+    hits, counts = [], {}
+    skipped_tests = []
+    for dp, dns, fns in os.walk(root):
+        dns[:] = [d for d in dns if d not in SKIP_DIRS]
+        for fn in fns:
+            full = os.path.join(dp, fn)
+            rel = os.path.relpath(full, root).replace(os.sep, "/")
+            if os.path.splitext(fn)[1].lower() in SRC and is_test_path(rel):
+                skipped_tests.append(rel)
+                continue
+            scan_file(full, rel, hits, counts)
+    json.dump({"hits": hits, "counts": counts, "skipped_test_files": len(skipped_tests),
+               "note": f"Candidates only (max {MAX_HITS_PER_ID} hits listed per id; counts are totals). "
+                       "Test files are skipped (see skipped_test_files); say so in the coverage notes. Confirm each by reading the code. Absences (no queue, no cache, one instance) are not detected here; see inventory.json."},
+              sys.stdout, indent=2)
+    print()
+
+
+if __name__ == "__main__":
+    if len(sys.argv) != 2:
+        sys.exit(__doc__)
+    main(sys.argv[1])
