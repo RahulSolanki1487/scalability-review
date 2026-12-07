@@ -111,6 +111,15 @@ with tempfile.TemporaryDirectory() as bd:
 azure = open(os.path.join(ROOT, "references", "cloud-azure.md"), encoding="utf-8").read()
 check("cloud-azure.md has small-team defaults and says to avoid AKS and Redis until measured",
       "Team of 1-2" in azure and "AKS" in azure.split("Team of 1-2")[1] and "Redis" in azure.split("Team of 1-2")[1])
+sample = os.path.join(ROOT, "examples", "sample-review")
+with tempfile.TemporaryDirectory() as sd:
+    for n in ["params.json", "capacity.json", "findings.json", "notes.md"]:
+        with open(os.path.join(sample, n), encoding="utf-8") as src, open(os.path.join(sd, n), "w", encoding="utf-8") as dst:
+            dst.write(src.read())
+    run(os.path.join(ROOT, "scripts", "render_report.py"), sd)
+    same = all(open(os.path.join(sd, n), encoding="utf-8").read() == open(os.path.join(sample, n), encoding="utf-8").read()
+               for n in ["scalability-report.md", "scalability-report.html"])
+    check("sample review is up to date with render_report.py", same)
 skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)

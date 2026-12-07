@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.1.6
+- examples/sample-review/: a real report from the Spring Boot and React review (params, capacity, findings, notes, Markdown and HTML), with its own README. A test re-renders it and fails if render_report.py output drifts from the committed sample.
+- README links to the sample.
+
 ## 0.1.5
 - references/cloud-azure.md: "Team of 1-2 or a small budget" defaults (App Service or Container Apps, managed PostgreSQL, HTTP caching before Redis, queue only when work is confirmed, no AKS/Cosmos/multi-region until measured, never quote a price from memory).
 - scan_signals.py: reads Dockerfile* and docker-compose*.yml; flags deprecated base images (openjdk, adoptopenjdk, centos) and `:latest` tags as INFRA-IMAGE. Deliberately no hard-coded end-of-life version list, which goes stale.

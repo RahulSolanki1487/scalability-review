@@ -1,0 +1,16 @@
+{
+  "peak_rps": 100,
+  "peak_concurrent_users": 1000,
+  "growth_multiplier": 10,
+  "horizon_months": 12,
+  "data_rows_now": 1000000,
+  "data_growth_per_month": 500000,
+  "cloud": "azure",
+  "team_size": 1,
+  "monthly_budget_usd": 1000,
+  "traffic_shape": "spiky",
+  "workload": "read_heavy",
+  "p95_latency_s": 0.2,
+  "data_rows_table": "item",
+  "has_deferrable_work": false
+}

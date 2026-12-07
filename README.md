@@ -14,6 +14,10 @@ Status: early draft (see [CHANGELOG.md](CHANGELOG.md)). Validated on a Spring Bo
 
 It prefers caching, indexes, pooling, queues and scaling out before microservices or sharding, and it filters advice by team size and budget. It never edits the repo under review: outputs go to a `scalability-review/` folder inside it.
 
+## Example output
+
+See [examples/sample-review/](examples/sample-review/): a full report ([Markdown](examples/sample-review/scalability-report.md) and HTML) from a real run on a small Spring Boot and React app, with the inputs, capacity numbers, scored findings and coverage notes. Start there to see what you get.
+
 ## Install
 
 Copy this repository into your Claude skills folder, for example:
