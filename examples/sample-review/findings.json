@@ -1,0 +1,226 @@
+[
+ {
+  "id": "DATA-01",
+  "title": "GET /v1/items returns the whole table with no paging",
+  "layer": "data",
+  "evidence": [
+   {
+    "file": "src/main/java/demo/service/ItemService.java",
+    "lines": "82-92",
+    "note": "itemRepository.findAll() then maps every row"
+   },
+   {
+    "file": "src/main/java/demo/controller/ItemController.java",
+    "lines": "79-84",
+    "note": "no Pageable or limit parameter"
+   },
+   {
+    "file": "frontend/src/ItemList.js",
+    "lines": "14-18",
+    "note": "UI fetches and renders every item on mount"
+   }
+  ],
+  "why_it_matters": "The list endpoint is the only collection route and the landing view of the UI. At 1M rows today (7M at 12 months, assuming the item table is the table that grows) each call loads every row into the JVM, serialises it and renders it in the browser. Memory and response time grow linearly with data, so it degrades at today's size, not only at 10x.",
+  "breaks_at": "unknown, measure; likely already slow at 1M rows",
+  "impact": 5,
+  "effort": 2,
+  "urgency": "now",
+  "confidence": "medium",
+  "fits_constraints": true,
+  "recommendation": "Change the endpoint to accept page and size (Pageable, enforce a max size of e.g. 100) and return a page plus a total or next-page cursor. Prefer keyset paging (WHERE id > :last ORDER BY id LIMIT :n) over OFFSET at this data size. Update ItemList.js to request one page at a time. This is a breaking API change: keep /v1 behaviour behind a default page size or add /v2.",
+  "verify": "Seed 1M rows, load test GET /v1/items?size=50 at 100 RPS then 1000 RPS; target p95 under 200 ms and flat heap."
+ },
+ {
+  "id": "DATA-02",
+  "title": "Connection pool left at defaults and not sized against the database",
+  "layer": "data",
+  "evidence": [
+   {
+    "file": "src/main/resources/application.yml",
+    "lines": "4-8",
+    "note": "datasource has no spring.datasource.hikari.* settings (Hikari default maximum-pool-size is 10)"
+   }
+  ],
+  "why_it_matters": "Tomcat accepts up to 200 request threads per instance but only 10 can hold a DB connection, so under load requests queue on the pool. When scaling out, instances x pool size must stay under the Azure Database for PostgreSQL connection limit of your chosen SKU. The capacity script estimates 150 connections at 15 instances, but that instance count rests on an unmeasured 100 RPS per instance.",
+  "breaks_at": "unknown, measure (pool wait time and DB connection count)",
+  "impact": 3,
+  "effort": 1,
+  "urgency": "before_3x",
+  "confidence": "low",
+  "fits_constraints": true,
+  "recommendation": "Set maximum-pool-size and connection-timeout explicitly in config, size it from measured query time (not larger than needed), check your PostgreSQL SKU connection limit, and use PgBouncer (built into Azure Flexible Server) if many instances are needed.",
+  "verify": "Expose hikaricp.connections.pending and active metrics; under load test confirm pending stays near 0 and total connections stay below 80% of the SKU limit."
+ },
+ {
+  "id": "INFRA-01",
+  "title": "No deployment definition, autoscaling or health probes for Azure",
+  "layer": "infra",
+  "evidence": [
+   {
+    "file": "Dockerfile",
+    "lines": "1-4",
+    "note": "image only; FROM openjdk is a deprecated image (Docker Hub stopped updating it in 2022) and the tag is pinned to 17.0.2; no JVM memory flags set (JAVA_OPTS empty)"
+   },
+   {
+    "file": "docker-compose.yml",
+    "lines": "1-12",
+    "note": "local Postgres only; data volume commented out"
+   }
+  ],
+  "why_it_matters": "The target is spiky traffic at about 1,500 RPS (100 x 10 growth x 1.5 default headroom, unverified). With nothing defining instance count, scale rules or probes, the app runs as one instance by default: no redundancy and no scale-out when a spike arrives.",
+  "breaks_at": "unknown, measure; single instance is a single point of failure now",
+  "impact": 4,
+  "effort": 3,
+  "urgency": "before_3x",
+  "confidence": "medium",
+  "fits_constraints": true,
+  "recommendation": "Deploy to Azure Container Apps or App Service (cheapest fit for 1 person and $1000/mo) with at least 2 instances, scale rules on concurrent requests/CPU, and readiness/liveness probes on /actuator/health. Move to a maintained base image (eclipse-temurin 17 or 21) and set -XX:MaxRAMPercentage. Describe it in Bicep so it is repeatable. Use Azure Database for PostgreSQL Flexible Server rather than a container.",
+  "verify": "Run two instances, kill one during a load test, confirm no errors beyond in-flight requests; trigger a spike and measure scale-out time."
+ },
+ {
+  "id": "APP-02",
+  "title": "Hot reads have no HTTP or application cache",
+  "layer": "app",
+  "evidence": [
+   {
+    "file": "src/main/java/demo/controller/ItemController.java",
+    "lines": "68-84",
+    "note": "GET item and GET list return no Cache-Control or ETag; no cache library in pom.xml"
+   }
+  ],
+  "why_it_matters": "The workload is read-heavy and the stated target is above the 200 RPS cache threshold in scoring.md (a heuristic). Every read hits PostgreSQL.",
+  "breaks_at": "unknown, measure",
+  "impact": 3,
+  "effort": 2,
+  "urgency": "before_target",
+  "confidence": "medium",
+  "fits_constraints": true,
+  "recommendation": "After paging is in place, add Cache-Control/ETag for GET /v1/items/{id} and the first list pages (free, handled by browser, CDN or Front Door). Add Azure Cache for Redis only if measurements show the DB is still the bottleneck; it adds a monthly cost and a failure mode for a one-person team.",
+  "verify": "Measure DB queries per second and p95 at target RPS with and without caching headers."
+ },
+ {
+  "id": "OBS-01",
+  "title": "No metrics, tracing or load tests; actuator not configured",
+  "layer": "observability",
+  "evidence": [
+   {
+    "file": "pom.xml",
+    "lines": "33-36",
+    "note": "actuator is a dependency, but no micrometer registry, no management.* settings in application.yml, no Application Insights or OpenTelemetry"
+   }
+  ],
+  "why_it_matters": "Every number in this review (RPS per instance, pool pressure, p95) is unverified. Without metrics and a load test you cannot decide when to scale or tell which fix worked.",
+  "breaks_at": "not applicable; blocks verification of all other findings",
+  "impact": 3,
+  "effort": 2,
+  "urgency": "before_3x",
+  "confidence": "high",
+  "fits_constraints": true,
+  "recommendation": "Expose health, metrics and prometheus via management.endpoints, attach Azure Monitor / Application Insights (Java agent, no code change), and add a k6 script for the list and get-by-id routes.",
+  "verify": "Dashboard shows request rate, p95, error rate, Hikari pool and JVM heap; a k6 run is in the repo and in CI."
+ },
+ {
+  "id": "OBS-02",
+  "title": "Per-request INFO logging with string concatenation, stack traces dropped",
+  "layer": "observability",
+  "evidence": [
+   {
+    "file": "src/main/java/demo/controller/ItemController.java",
+    "lines": "38,70,81",
+    "note": "log.info on every request, some concatenate strings"
+   },
+   {
+    "file": "src/main/java/demo/controller/ItemController.java",
+    "lines": "43-47",
+    "note": "log.error(e.getMessage()) loses the stack trace"
+   },
+   {
+    "file": "src/main/resources/logback.xml",
+    "lines": "29-31",
+    "note": "root level DEBUG, console only, plain text"
+   }
+  ],
+  "why_it_matters": "At 1,000-2,000 RPS this writes thousands of lines per second to the console, costing CPU and log-ingestion money, while real errors lack the stack trace needed to diagnose them. Also logs user-supplied names.",
+  "breaks_at": "unknown, measure",
+  "impact": 2,
+  "effort": 1,
+  "urgency": "before_target",
+  "confidence": "medium",
+  "fits_constraints": true,
+  "recommendation": "Log request lines at DEBUG or rely on access metrics; use log.error(\"msg\", e) for exceptions; set root to INFO; use JSON logging (Spring Boot 3.4+ structured logging or logstash encoder) for Azure Monitor.",
+  "verify": "Log volume per 1,000 requests drops; an induced 500 shows a stack trace in the logs."
+ },
+ {
+  "id": "DATA-03",
+  "title": "Random UUID primary key and class-wide @Transactional on read paths",
+  "layer": "data",
+  "evidence": [
+   {
+    "file": "src/main/java/demo/domain/Item.java",
+    "lines": "21-23",
+    "note": "UUID v4 generated by Hibernate (uuid2)"
+   },
+   {
+    "file": "src/main/java/demo/service/ItemService.java",
+    "lines": "21",
+    "note": "@Transactional on the class, so reads open read-write transactions"
+   }
+  ],
+  "why_it_matters": "Random UUID keys scatter inserts across the primary-key index; at +500k rows per month this raises index size and write cost slowly. Read-write transactions on reads prevent routing reads to a replica later.",
+  "breaks_at": "unknown, measure",
+  "impact": 2,
+  "effort": 2,
+  "urgency": "before_target",
+  "confidence": "low",
+  "fits_constraints": true,
+  "recommendation": "Mark read methods @Transactional(readOnly = true). Only consider time-ordered ids (UUIDv7) if insert latency grows; do not change the key now.",
+  "verify": "Watch index size and insert p95 as the table passes 5M rows."
+ },
+ {
+  "id": "DATA-05",
+  "title": "open-in-view left at its default (true): a DB connection is held for the whole request",
+  "layer": "data",
+  "evidence": [
+   {
+    "file": "src/main/resources/application.yml",
+    "lines": "1-24",
+    "note": "spring.jpa.open-in-view is not set; Spring Boot defaults it to true"
+   }
+  ],
+  "why_it_matters": "With the default 10-connection pool (DATA-02), each in-flight request keeps its connection until the response is written, including JSON serialisation of the unpaged list (DATA-01). Pool exhaustion arrives at a lower request rate than the query time alone would suggest.",
+  "breaks_at": "unknown, measure (Hikari pending connections)",
+  "impact": 3,
+  "effort": 1,
+  "urgency": "before_3x",
+  "confidence": "medium",
+  "fits_constraints": true,
+  "recommendation": "Set spring.jpa.open-in-view: false. The code maps entities to DTOs inside the transactional service and has no lazy associations, so nothing should depend on it; run the component tests to confirm.",
+  "verify": "Hikari active-connection time drops under load; tests still pass."
+ },
+ {
+  "id": "INFRA-02",
+  "title": "Framework and base image past community support",
+  "layer": "infra",
+  "evidence": [
+   {
+    "file": "pom.xml",
+    "lines": "5-9",
+    "note": "spring-boot-starter-parent 3.3.1"
+   },
+   {
+    "file": "Dockerfile",
+    "lines": "1",
+    "note": "openjdk:17.0.2-jdk-slim, a deprecated image"
+   }
+  ],
+  "why_it_matters": "Spring's blog marks Spring Boot 3.3.13 as the end of open-source support for 3.3.x (June 2025), so security fixes need a newer line. Java 17 itself is still supported by Temurin through at least October 2027, but the pinned image tag gets no patches. Not a capacity limit; it matters for running at 10x safely.",
+  "breaks_at": "not applicable",
+  "impact": 2,
+  "effort": 2,
+  "urgency": "before_target",
+  "confidence": "medium",
+  "fits_constraints": true,
+  "recommendation": "Move to a supported Spring Boot line (check spring.io for the current OSS dates; sources disagreed on the 4.0 date) and switch the image to eclipse-temurin:17-jre (or a newer LTS) with a patch-level pin.",
+  "verify": "Dependency and image scan shows no unpatched critical issues; build and component tests pass."
+ }
+]

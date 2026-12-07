@@ -1,0 +1,53 @@
+{
+  "inputs": {
+    "peak_rps": 100.0,
+    "growth_multiplier": 10.0,
+    "headroom": 0.5,
+    "headroom_source": "default",
+    "p95_latency_s": 0.2,
+    "rps_per_instance": 100.0,
+    "rps_per_instance_verified": false
+  },
+  "targets": {
+    "target_rps": 1500.0,
+    "requests_in_flight": 300.0,
+    "instances_needed": 15,
+    "db_connections": 150,
+    "rows_at_horizon": 7000000
+  },
+  "unverified": [
+    "instances_needed",
+    "db_connections"
+  ],
+  "flags": {
+    "needs_read_replica": {
+      "status": "candidate",
+      "reason": "Target above 1,000 RPS on a read-heavy workload. Try paging, indexes and caching first; a replica adds cost and operational work (small team)."
+    },
+    "needs_partitioning": {
+      "status": "not_needed",
+      "reason": "No table projected above 50,000,000 rows."
+    },
+    "needs_queue": {
+      "status": "not_needed",
+      "reason": "Target above 500 RPS, but the repo has no deferrable work."
+    },
+    "needs_cache": {
+      "status": "candidate",
+      "reason": "Target above 200 RPS. Recommend only if hot endpoints repeat identical reads; confirm in code."
+    },
+    "needs_autoscaling": {
+      "status": "recommended",
+      "reason": "Spiky traffic or growth of 3x or more."
+    },
+    "db_connections_over_limit": {
+      "status": "not_needed",
+      "reason": "Within 80% of db_max_connections, or the limit was not given."
+    }
+  },
+  "notes": [
+    "headroom not given: default 50% for spiky traffic (ask the user; it multiplies the target)",
+    "rps_per_instance not given: assumed 100 (unverified, measure with a load test)"
+  ],
+  "disclaimer": "Thresholds are rules of thumb. Calibrate with load tests."
+}
