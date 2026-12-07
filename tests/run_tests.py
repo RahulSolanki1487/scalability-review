@@ -243,15 +243,19 @@ with tempfile.TemporaryDirectory() as bd:
 azure = open(os.path.join(ROOT, "references", "cloud-azure.md"), encoding="utf-8").read()
 check("cloud-azure.md has small-team defaults and says to avoid AKS and Redis until measured",
       "Team of 1-2" in azure and "AKS" in azure.split("Team of 1-2")[1] and "Redis" in azure.split("Team of 1-2")[1])
-sample = os.path.join(ROOT, "examples", "sample-review")
-with tempfile.TemporaryDirectory() as sd:
-    for n in ["params.json", "capacity.json", "findings.json", "notes.md"]:
-        with open(os.path.join(sample, n), encoding="utf-8") as src, open(os.path.join(sd, n), "w", encoding="utf-8") as dst:
-            dst.write(src.read())
-    run(os.path.join(ROOT, "scripts", "render_report.py"), sd)
-    same = all(open(os.path.join(sd, n), encoding="utf-8").read() == open(os.path.join(sample, n), encoding="utf-8").read()
-               for n in ["scalability-report.md", "scalability-report.html"])
-    check("sample review is up to date with render_report.py", same)
+for sample_name in ("sample-review", "sample-greenfield"):
+    sample = os.path.join(ROOT, "examples", sample_name)
+    with tempfile.TemporaryDirectory() as sd:
+        for n in ["params.json", "capacity.json", "findings.json", "notes.md", "infra-plan.json"]:
+            if os.path.exists(os.path.join(sample, n)):
+                with open(os.path.join(sample, n), encoding="utf-8") as src, open(os.path.join(sd, n), "w", encoding="utf-8") as dst:
+                    dst.write(src.read())
+        run(os.path.join(ROOT, "scripts", "render_report.py"), sd)
+        same = all(open(os.path.join(sd, n), encoding="utf-8").read() == open(os.path.join(sample, n), encoding="utf-8").read()
+                   for n in ["scalability-report.md", "scalability-report.html"])
+        check(f"{sample_name} is up to date with render_report.py", same)
+gf_sample = json.load(open(os.path.join(ROOT, "examples", "sample-greenfield", "infra-plan.json"), encoding="utf-8"))
+check("sample-greenfield: plan compares all three providers", set(gf_sample["providers"]) == {"azure", "aws", "selfhosted"} and gf_sample["mode"] == "greenfield")
 skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
 check("SKILL.md: wires in infrastructure inputs and always asks on conflicts",
       "infra_inputs.py" in skill and "infra_compare.py" in skill and "every time" in skill)

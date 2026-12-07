@@ -16,7 +16,7 @@ It prefers caching, indexes, pooling, queues and scaling out before microservice
 
 ## Example output
 
-See [examples/sample-review/](examples/sample-review/): a full report ([Markdown](examples/sample-review/scalability-report.md) and HTML) from a real run on a small Spring Boot and React app, with the inputs, capacity numbers, scored findings and coverage notes. Start there to see what you get.
+See [examples/sample-review/](examples/sample-review/): a full report ([Markdown](examples/sample-review/scalability-report.md) and HTML) from a real run on a small Spring Boot and React app, with the inputs, capacity numbers, scored findings and coverage notes. Start there to see what you get. For a new app with no hosting, see [examples/sample-greenfield/](examples/sample-greenfield/), which includes the staged hosting plan comparing Azure, AWS and self-hosted.
 
 ## Infrastructure inputs
 
