@@ -34,7 +34,7 @@ app.get('/orders', async (req, res) => {
     // PLANTED:APP-LOOPAWAIT PLANTED:DATA-N1 one sequential query per order: one round trip each
     order.items = await conn.query('SELECT id, sku FROM items WHERE order_id = ' + order.id);
   }
-  // PLANTED:GAP a remote call without a timeout, so a slow dependency holds the request open
+  // PLANTED:RES-TIMEOUT a remote call without a timeout, so a slow dependency holds the request open
   const rate = await axios.get('https://rates.example.com/usd');
   priceCache[req.query.sku] = rate.data;
   res.json({ orders, rate: rate.data });

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.2
+- Found by running the skill on `node-problems`, `python-problems` and `azure-bicep-problems`. scan_signals.py: Python, C# and Java import lines are no longer treated as uses (an `import lru_cache` line was reported as in-memory state); new patterns for `axios` calls without a timeout (`RES-TIMEOUT`) and `requests` inside an async Python route (`APP-BLOCK`); hits in start-up or command-line code (`scripts/`, `seed*`, `boot*`, `migrate*`) carry `likely_noise` for `APP-BLOCK` and `OBS-LOGS`.
+- inventory.py: Bicep and Terraform files are detected as stacks; `lifecycle_to_check` includes the Node `engines` range, Python version (`.python-version`, `requires-python`) and a pinned Django version.
+- SKILL.md: how to treat `likely_noise` hits, and to apply code-derived per-instance limits (`capacity.py` does not read code).
+- Dummies: the Node timeout is now a true positive and the Python request carries both markers; Bicep and Terraform expect their stack. Still manual: reading Bicep and Terraform resources (`infra_compare`), dead code and path traversal.
+
 ## 0.4.0
 - Dummy projects in `tests/dummies/` for Node, Python, .NET, React, Angular, Vue, Azure Bicep, AWS Terraform and self-hosted (Compose and Kubernetes): a problems project and a well-built twin each (18 projects). Planted problems carry `PLANTED:` markers: true positives (the scanner must report them), false positives (known noise, for example `new SqlConnection` in .NET and `ToList()` on a small list) and gaps (no detector yet, 26 documented). `tests/dummies_check.py` asserts the scanner, inventory and every pattern against the markers and prints the known-gap backlog.
 - inventory.py: Kubernetes signals ignore commented lines. The dummies exposed it: the word HorizontalPodAutoscaler in a YAML comment was reported as autoscaling present.

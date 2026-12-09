@@ -270,6 +270,21 @@ check("SKILL.md: wires in infrastructure inputs and always asks on conflicts",
 check("SKILL.md: has a greenfield mode that compares all three providers", "plan_infra.py" in skill and "Greenfield" in skill and "Azure, AWS and self-hosted" in skill)
 dn = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", "dotnet-problems")))
 check("inventory: lifecycle_to_check lists the .NET TargetFramework", dn["lifecycle_to_check"] == ["net8.0 (TargetFramework in Api.csproj)"])
+pn = json.loads(run(os.path.join(ROOT, "scripts", "scan_signals.py"), os.path.join(ROOT, "tests", "dummies", "node-problems")))
+noise = {(h["file"], h["id"]) for h in pn["hits"] if h.get("likely_noise")}
+check("scanner: start-up and CLI hits carry likely_noise, request-path hits do not",
+      noise == {("src/boot.js", "APP-BLOCK"), ("scripts/seed.js", "OBS-LOGS")})
+pp = json.loads(run(os.path.join(ROOT, "scripts", "scan_signals.py"), os.path.join(ROOT, "tests", "dummies", "python-problems")))
+check("scanner: a Python import line is not a use (lru_cache import not flagged)",
+      [h["line"] for h in pp["hits"] if h["id"] == "APP-STATE" and h["file"] == "app/main.py"] == [13])
+check("scanner: requests inside an async route is APP-BLOCK, and axios without timeout is RES-TIMEOUT",
+      any(h["id"] == "APP-BLOCK" and "requests" in h["snippet"] for h in pp["hits"])
+      and any(h["id"] == "RES-TIMEOUT" and "axios" in h["snippet"] for h in pn["hits"]))
+for proj, stack in (("azure-bicep-problems", "bicep"), ("aws-terraform-problems", "terraform")):
+    check(f"inventory: {proj} is detected as {stack}", stack in json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", proj)))["stacks"])
+pi = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", "python-problems")))
+check("inventory: lifecycle_to_check lists the Django pin", pi["lifecycle_to_check"] == ["Django 5.0.6 (requirements.txt)"])
+check("SKILL.md: covers likely_noise hits and code-derived per-instance limits", "likely_noise" in skill and "capacity.py` does not read code" in skill)
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
 check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)

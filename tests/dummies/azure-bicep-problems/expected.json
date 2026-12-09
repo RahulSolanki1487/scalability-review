@@ -1,5 +1,6 @@
 {
-  "description": "Azure infrastructure as code with common scale blockers (all manual-review: the scanner does not read Bicep)",
+  "stacks": ["bicep"],
+  "description": "Azure infrastructure as code with common scale blockers (all manual-review: the scanner does not read Bicep; the inventory only detects the stack)",
   "deploy_files": [
     "infra/main.bicep"
   ]
