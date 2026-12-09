@@ -1,4 +1,5 @@
 {
+  "stacks": ["terraform"],
   "description": "The same stack built to scale: no planted problems",
   "deploy_files": [
     "main.tf"

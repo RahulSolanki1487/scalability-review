@@ -28,7 +28,7 @@ async def list_orders():
         cur.execute("SELECT id FROM items WHERE order_id = %s", (row[0],))
     # PLANTED:APP-BLOCK a blocking sleep inside an async route stalls the whole event loop
     time.sleep(0.2)
-    # PLANTED:RES-TIMEOUT an outbound call with no timeout holds the worker if the dependency hangs
+    # PLANTED:RES-TIMEOUT PLANTED:APP-BLOCK an outbound call with no timeout holds the worker if it hangs, and requests is synchronous inside an async route
     rate = requests.get("https://rates.example.com/usd")
     # PLANTED:OBS-LOGS print statements instead of structured logging
     print("served orders", len(rows))

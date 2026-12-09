@@ -45,6 +45,10 @@ PATTERNS = [
      "Check connections are pooled and pool size x instances stays under the DB limit."),
     ("RES-TIMEOUT", "resilience", "HTTP call without timeout", r"\brequests\.(get|post|put|delete|patch)\((?!.*timeout)", PY,
      "A slow dependency ties up workers indefinitely."),
+    ("RES-TIMEOUT", "resilience", "axios call without timeout", r"\baxios\.(get|post|put|delete|patch)\((?!.*timeout)", JS,
+     "A slow dependency holds the request open; set a timeout (a global axios.defaults.timeout also counts: confirm before reporting)."),
+    ("APP-BLOCK", "app", "Blocking HTTP client in an async route", r"\brequests\.(get|post|put|delete|patch)\(", PY,
+     "requests is synchronous; inside async def it stalls the event loop. Use httpx.AsyncClient or a plain def route."),
     ("RES-TIMEOUT", "resilience", "New HttpClient per use", r"new HttpClient\(", CS,
      "Socket exhaustion; use IHttpClientFactory with timeout/retry policies."),
     ("DATA-LAZY", "data", "EF Core lazy-loading proxies", r"UseLazyLoadingProxies\(", CS,
@@ -81,6 +85,16 @@ PATTERNS = [
      "Check if it calls the API; use push or longer intervals with backoff."),
 ]
 COMPILED = [(i, l, t, re.compile(r), e, w) for i, l, t, r, e, w in PATTERNS]
+IMPORT_RE = re.compile(r"^(import\s|from\s+\S+\s+import\s|using\s+[\w.]+;)")
+# Code that runs once or by hand, not on the request path: hits there are usually noise for these ids.
+NOISE_IDS = {"APP-BLOCK", "OBS-LOGS"}
+NOISE_DIRS = {"scripts", "script", "cli", "tools", "migrations", "seeds", "seed", "bin"}
+NOISE_STEM_RE = re.compile(r"^(boot|bootstrap|seed|migrate|migration|setup|cli|manage)\b", re.I)
+
+
+def likely_startup_or_cli(rel):
+    parts = rel.lower().split("/")
+    return any(d in NOISE_DIRS for d in parts[:-1]) or bool(NOISE_STEM_RE.match(os.path.splitext(parts[-1])[0]))
 LOOP_RE = {
     "js": re.compile(r"\b(for|while)\s*\(|\.forEach\(|\.map\("),
     "py": re.compile(r"^\s*(for|while)\s"),
@@ -124,6 +138,8 @@ def scan_file(path, rel, hits, counts):
         stripped = line.strip()
         if not stripped or stripped.startswith(("//", "#", "*", "/*", "<!--")):
             continue
+        if ext not in JS and IMPORT_RE.match(stripped):
+            continue  # an import line is not a use (JS keeps them: FE-BUNDLE reads imports)
         for pid, layer, title, rx, exts, why in COMPILED:
             if ext not in exts or not rx.search(line):
                 continue
@@ -146,8 +162,11 @@ def scan_file(path, rel, hits, counts):
 def add(hits, counts, pid, layer, title, why, rel, n, snippet):
     counts[pid] = counts.get(pid, 0) + 1
     if sum(1 for h in hits if h["id"] == pid) < MAX_HITS_PER_ID:
-        hits.append({"id": pid, "layer": layer, "title": title, "file": rel, "line": n,
-                     "snippet": snippet[:160], "why": why})
+        hit = {"id": pid, "layer": layer, "title": title, "file": rel, "line": n,
+               "snippet": snippet[:160], "why": why}
+        if pid in NOISE_IDS and likely_startup_or_cli(rel):
+            hit["likely_noise"] = "start-up or command-line code, not the request path; confirm, then dismiss"
+        hits.append(hit)
 
 
 def main(root):

@@ -61,7 +61,7 @@ def main(root):
     ext_count = {}
     config_texts, config_files = [], []
     base_images, java_version, boot_version = [], None, None
-    dotnet_targets = {}
+    dotnet_targets, runtimes = {}, []
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
@@ -92,6 +92,22 @@ def main(root):
                 java_version = java_version or (m.group(1) if m else None)
                 m = re.search(r"spring-boot-starter-parent</artifactId>\s*<version>\s*([^<\s]+)", t)
                 boot_version = boot_version or (m.group(1) if m else None)
+            if ext in DEPLOY_EXT:
+                stacks.add(DEPLOY_EXT[ext])
+            if fn == "package.json":
+                m = re.search(r'"node"\s*:\s*"([^"]+)"', read(full))
+                if m:
+                    runtimes.append(f"Node {m.group(1)} (engines in {rel})")
+            if fn == ".python-version":
+                runtimes.append(f"Python {read(full).strip()} ({rel})")
+            if fn == "pyproject.toml":
+                m = re.search(r'requires-python\s*=\s*"([^"]+)"', read(full))
+                if m:
+                    runtimes.append(f"Python {m.group(1)} (requires-python in {rel})")
+            if fn == "requirements.txt":
+                m = re.search(r"^django==([\w.]+)", read(full), re.M | re.I)
+                if m:
+                    runtimes.append(f"Django {m.group(1)} ({rel})")
             if fn in DEPLOY_NAMES or ext in DEPLOY_EXT:
                 deploy.append(rel)
             if ext in (".yml", ".yaml") and ("k8s" in rel.lower() or "kube" in rel.lower()
@@ -127,7 +143,7 @@ def main(root):
             spring_hints.append("Spring Boot + JPA: spring.jpa.open-in-view not set (defaults to true: a DB connection is held for the whole request)")
         if spring["actuator"] and not spring["management_configured"]:
             spring_hints.append("actuator dependency present but no management.* config (no metrics export, default endpoint exposure)")
-    lifecycle = [f"{tf} (TargetFramework in {f})" for f, tf in sorted(dotnet_targets.items())] + \
+    lifecycle = [f"{tf} (TargetFramework in {f})" for f, tf in sorted(dotnet_targets.items())] + sorted(runtimes) + \
                 ([f"Java {java_version} (pom.xml)"] if java_version else []) + \
                 ([f"Spring Boot {boot_version} (pom.xml parent)"] if boot_version else []) + \
                 [f"base image {i} (Dockerfile)" for i in base_images if i.lower() != "scratch"]
