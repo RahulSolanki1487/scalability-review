@@ -9,6 +9,9 @@ import os
 import re
 import sys
 
+import iac_facts
+import unreferenced
+
 SKIP_DIRS = {".git", "node_modules", "bin", "obj", "dist", "build", ".venv", "venv",
              "__pycache__", ".next", ".angular", "target", "vendor", ".idea", ".vscode",
              "scalability-review"}
@@ -160,6 +163,8 @@ def main(root):
         "architecture_shape_guess": shape,
         "spring": spring,
         "lifecycle_to_check": lifecycle,
+        "iac": iac_facts.collect(root),
+        "unreferenced_types": unreferenced.find(root),
         "busiest_route_files": [{"file": f, "routes": n} for f, n in top_route_files],
         "extension_counts": dict(sorted(ext_count.items(), key=lambda kv: -kv[1])[:12]),
         "absence_hints": [h for h in [

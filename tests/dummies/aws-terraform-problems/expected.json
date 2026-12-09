@@ -1,6 +1,6 @@
 {
   "stacks": ["terraform"],
-  "description": "AWS infrastructure as code with common scale blockers (all manual-review: the scanner does not read Terraform; the inventory only detects the stack)",
+  "description": "AWS infrastructure as code with common scale blockers (the inventory reads the Terraform resources and reports each problem as an IAC hint)",
   "deploy_files": [
     "main.tf"
   ]

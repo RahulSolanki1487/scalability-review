@@ -24,6 +24,7 @@ Every deliberate problem sits under a comment that contains a marker (any commen
 | --- | --- | --- |
 | `PLANTED:<ID>` | A real problem the scanner must report. `<ID>` is a `scan_signals.py` id such as `DATA-N1`. | The scanner reports that id in that file, and nothing else it reports is unmarked. |
 | `PLANTED:FALSEPOS:<ID>` | Code that is fine but that the scanner flags. Documents known noise the reviewer must dismiss. | The scanner reports it (so a change that silences it is noticed). |
+| `PLANTED:IAC-<NAME>` or `PLANTED:CODE-UNUSED` | A problem that `inventory.py` reports (a Bicep or Terraform hint, or a class nothing uses) rather than the scanner. | `inventory.json` reports that id for that file, and nothing unmarked. |
 | `PLANTED:GAP` | A real problem no detector can see today. The reviewer must find it by reading the code. | Counted only; listed by the backlog command. |
 
 ## What the tests check (`tests/dummies_check.py`, run by `tests/run_tests.py`)
@@ -38,7 +39,7 @@ Every deliberate problem sits under a comment that contains a marker (any commen
 python tests/dummies_check.py
 ```
 
-prints planted counts per project and every `PLANTED:GAP`: the problems the skill relies on a reviewer to find by hand (for example Bicep and Terraform scale blockers, EF Core and Django lazy-loading N+1, eager Angular routes). When a detector is built for one, change its marker to `PLANTED:<ID>` and the test then requires the scanner to find it.
+prints planted counts per project and every `PLANTED:GAP`: the problems the skill relies on a reviewer to find by hand (for example Django lazy-loading N+1, eager Angular routes). When a detector is built for one, change its marker to `PLANTED:<ID>` and the test then requires the scanner to find it.
 
 ## Adding a scenario
 

@@ -284,6 +284,48 @@ for proj, stack in (("azure-bicep-problems", "bicep"), ("aws-terraform-problems"
     check(f"inventory: {proj} is detected as {stack}", stack in json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", proj)))["stacks"])
 pi = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", "python-problems")))
 check("inventory: lifecycle_to_check lists the Django pin", pi["lifecycle_to_check"] == ["Django 5.0.6 (requirements.txt)"])
+sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import iac_facts, unreferenced
+with tempfile.TemporaryDirectory() as itd:
+    bicep = os.path.join(itd, "main.bicep")
+    with open(bicep, "w") as fh:
+        fh.write("resource plan 'Microsoft.Web/serverfarms@2023-01-01' = {\n  sku: { name: 'P1v3', capacity: 3 }\n}\n"
+                 "resource a 'Microsoft.Insights/autoscalesettings@2022-10-01' = {\n}\n"
+                 "resource i 'Microsoft.Insights/components@2020-02-02' = {\n}\n")
+    ok = iac_facts.collect(itd)
+    check("iac: a redundant, autoscaled and monitored Bicep plan gives no hints",
+          ok["hints"] == [] and ok["compute"][0]["sku"] == "P1v3" and ok["compute"][0]["instances"] == 3)
+    with open(bicep, "w") as fh:
+        fh.write("resource plan 'Microsoft.Web/serverfarms@2023-01-01' = {\n  sku: { name: capacitySku }\n}\n")
+    unk = iac_facts.collect(itd)
+    check("iac: a value that comes from a parameter is unknown, not guessed",
+          unk["compute"][0]["instances"] is None and "IAC-SINGLE" not in {h["id"] for h in unk["hints"]})
+check("iac: a repo without Bicep or Terraform has no iac block", iac_facts.collect(os.path.join(ROOT, "tests", "dummies", "node-ok")) is None)
+with tempfile.TemporaryDirectory() as utd:
+    os.makedirs(os.path.join(utd, "src"))
+    for name, body in (("Used.cs", "public class Used { }\n"), ("Dead.cs", "public class Dead { }\n"), ("Main.cs", "var u = new Used();\n")):
+        with open(os.path.join(utd, "src", name), "w") as fh:
+            fh.write(body)
+    check("unreferenced: finds the class nothing mentions, not the one that is used", [d["name"] for d in unreferenced.find(utd)] == ["Dead"])
+with tempfile.TemporaryDirectory() as ptd:
+    for name, body in (("a.js", "const p = path.join(dir, req.params.name);\n"), ("a.py", "p = os.path.join(base, request.GET['f'])\n"),
+                       ("A.java", "var f = new File(dir, file.getOriginalFilename());\n"),
+                       ("ok.js", "const p = path.join(dir, 'static');\n")):
+        with open(os.path.join(ptd, name), "w") as fh:
+            fh.write(body)
+    ps = json.loads(run(os.path.join(ROOT, "scripts", "scan_signals.py"), ptd))
+    check("scanner: client-supplied names in JS, Python and Java paths are APP-PATH, a constant path is not",
+          {h["file"] for h in ps["hits"] if h["id"] == "APP-PATH"} == {"a.js", "a.py", "A.java"})
+with tempfile.TemporaryDirectory() as ctd:
+    cf = tmp_json(ctd, "cf.json", {"compute": {"sku": "P2v3", "instances": 4, "autoscale": {"enabled": True}}})
+    civ = {"detected": {}, "kubernetes_signals": {}, "iac": iac_facts.collect(os.path.join(ROOT, "tests", "dummies", "azure-bicep-problems"))}
+    civ_path = tmp_json(ctd, "civ.json", civ)
+    cmp5 = json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), civ_path, cf))
+    check("compare: file vs Bicep finds a different SKU, a different instance count and autoscaling that is not defined",
+          {m["field"] for m in cmp5["mismatches"]} == {"compute.sku", "compute.instances", "compute.autoscale.enabled"})
+    okf = tmp_json(ctd, "okf.json", {"compute": {"sku": "B1", "instances": 1, "autoscale": {"enabled": False}}})
+    check("compare: file matching the Bicep gives no compute mismatches",
+          json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), civ_path, okf))["mismatches"] == [])
 check("SKILL.md: covers likely_noise hits and code-derived per-instance limits", "likely_noise" in skill and "capacity.py` does not read code" in skill)
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
