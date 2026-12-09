@@ -55,6 +55,8 @@ PATTERNS = [
      "Every navigation property access can run a hidden query (N+1); use Include or projections."),
     ("RES-RETRY", "resilience", "EF Core SQL Server without retry on transient failure", r"UseSqlServer\((?!.*EnableRetryOnFailure)", CS,
      "Brief connection drops during failover or scale events become user errors; enable EnableRetryOnFailure (check multi-line options before reporting)."),
+    ("APP-PATH", "app", "Client-supplied name used in a file path", r"Path\.Combine\(.*\.FileName|File\.(Create|OpenWrite|WriteAllBytes)\(.*\.FileName|path\.(join|resolve)\(.*(originalname|req\.(params|query|body))|(createWriteStream|createReadStream|writeFile|readFile|sendFile)\(.*req\.(params|query|body)|os\.path\.join\(.*(request\.(GET|POST|args|form)|\.filename)|(new File|Paths\.get)\(.*(getOriginalFilename|getParameter)", SRC,
+     "Path traversal (../) lets a client read or overwrite files outside the folder. Mostly a security problem, not scalability: note it, do not score it; it also hints that uploads sit on local disk."),
     ("OBS-LOGS", "observability", "Unstructured logging", r"\bconsole\.log\(|\bprint\(|System\.out\.println\(|Console\.WriteLine\(", SRC,
      "Hard to search and correlate at scale (report count, not every hit)."),
     ("FE-BUNDLE", "frontend", "Whole-library import", r"from\s+['\"](lodash|moment|rxjs/Rx)['\"]|require\(['\"](lodash|moment)['\"]\)", JS,

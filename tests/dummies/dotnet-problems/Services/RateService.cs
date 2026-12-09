@@ -1,4 +1,5 @@
 // See tests/dummies/README.md for the PLANTED marker format.
+// PLANTED:CODE-UNUSED nothing in the repo uses this class (dead code: confirm before spending effort on its problems)
 public class RateService
 {
     public string Rate()

@@ -22,7 +22,9 @@ MARK = re.compile(r"PLANTED:(FALSEPOS:)?([A-Z]+-[A-Z0-9]+|GAP)")
 SKIP = {"node_modules", "__pycache__", ".git"}
 # Scanner ids that the dummy projects (every stack except Java, which has tests/fixtures/java-api) must each exercise.
 REQUIRED_IDS = {"APP-BLOCK", "APP-STATE", "DATA-UNBOUNDED", "DATA-POOL", "DATA-N1", "APP-LOOPAWAIT", "RES-TIMEOUT",
-                "OBS-LOGS", "DATA-LAZY", "RES-RETRY", "FE-BUNDLE", "FE-POLL", "INFRA-IMAGE"}
+                "OBS-LOGS", "DATA-LAZY", "RES-RETRY", "APP-PATH", "FE-BUNDLE", "FE-POLL", "INFRA-IMAGE",
+                "CODE-UNUSED", "IAC-SINGLE", "IAC-AUTOSCALE", "IAC-HEALTH", "IAC-DBTIER", "IAC-DBHA", "IAC-BACKUP",
+                "IAC-PUBLIC", "IAC-MONITOR"}
 
 
 def projects():
@@ -59,6 +61,16 @@ def run_script(name, target):
     return json.loads(p.stdout)
 
 
+def is_inventory_id(pid):
+    """Problems that inventory.py reports (IaC hints, dead code) rather than scan_signals.py."""
+    return pid.startswith("IAC-") or pid == "CODE-UNUSED"
+
+
+def inventory_hits(inv):
+    hits = {(h["id"], h["file"]) for h in (inv.get("iac") or {}).get("hints", [])}
+    return hits | {("CODE-UNUSED", u["file"]) for u in inv.get("unreferenced_types", [])}
+
+
 def expected(project):
     with open(os.path.join(BASE, project, "expected.json"), encoding="utf-8") as f:
         return json.load(f)
@@ -93,16 +105,24 @@ def run(check):
         tp, fp, gaps = markers(name)
         scan = run_script("scan_signals.py", os.path.join(BASE, name))
         hits = {(h["id"], h["file"]) for h in scan["hits"]}
+        inv = run_script("inventory.py", os.path.join(BASE, name))
+        inv_hits = inventory_hits(inv)
+        tp_inv = {t for t in tp if is_inventory_id(t[0])}
+        tp = tp - tp_inv
         if name.endswith("-ok"):
-            check(f"dummy {name}: well-built twin has no planted markers and no scanner hits", not tp and not fp and not gaps and not hits
-                  and not hits)
+            check(f"dummy {name}: well-built twin has no planted markers, scanner hits, IaC hints or unused classes",
+                  not tp and not tp_inv and not fp and not gaps and not hits and not inv_hits)
         else:
-            all_tp_ids |= {i for i, _ in tp}
+            all_tp_ids |= {i for i, _ in tp | tp_inv}
+            missed_inv, extra_inv = tp_inv - inv_hits, inv_hits - tp_inv
+            check(f"dummy {name}: inventory IaC hints and unused classes match the planted markers"
+                  f"{'' if not (missed_inv or extra_inv) else f' [missed {sorted(missed_inv)}, unexpected {sorted(extra_inv)}]'}",
+                  not missed_inv and not extra_inv)
             missing, unexpected = (tp | fp) - hits, hits - (tp | fp)
             detail = "" if not (missing or unexpected) else f" [missed {sorted(missing)}, unexpected {sorted(unexpected)}]"
             check(f"dummy {name}: scanner hits match the planted markers{detail}", not missing and not unexpected)
-            check(f"dummy {name}: plants at least 3 scenarios", len(tp) + len(fp) + len(gaps) >= 3)
-        problems = inventory_problems(run_script("inventory.py", os.path.join(BASE, name)), expected(name))
+            check(f"dummy {name}: plants at least 3 scenarios", len(tp) + len(tp_inv) + len(fp) + len(gaps) >= 3)
+        problems = inventory_problems(inv, expected(name))
         check(f"dummy {name}: inventory matches expectations{'' if not problems else ' [' + '; '.join(problems) + ']'}", not problems)
     uncovered = REQUIRED_IDS - all_tp_ids
     check(f"dummies: every scanner pattern is exercised by a planted true positive{'' if not uncovered else ' [missing ' + ', '.join(sorted(uncovered)) + ']'}", not uncovered)

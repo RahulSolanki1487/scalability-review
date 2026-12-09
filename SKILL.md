@@ -42,7 +42,7 @@ Run `python scripts/inventory.py <repo> > scalability-review/inventory.json`. If
 
 `inventory.json` has `lifecycle_to_check` (runtime, framework and base image versions). Check each against the vendor's support dates, with a web search if you have one; never from memory. If you cannot check, list them in the report notes as "support status not checked". The scanner flags only structural problems (deprecated image names, `:latest` tags).
 
-Then read the entry points (routes, jobs, consumers) and the 3-4 busiest modules (most routes, most queries). Record what you read and what you skipped; the report must state coverage.
+`inventory.json` also has `iac` (when the repo has Bicep or Terraform: facts and `hints` such as a single instance, no autoscale, a small database tier, public storage, no alarms; text heuristics, so read the template before reporting) and `unreferenced_types` (classes named nowhere else in the repo: dead-code candidates; check for DI by interface or reflection, then say so, and do not spend findings on code that nothing runs). Then read the entry points (routes, jobs, consumers) and the 3-4 busiest modules (most routes, most queries). Record what you read and what you skipped; the report must state coverage.
 
 If you have infrastructure inputs, run `python scripts/infra_compare.py scalability-review/inventory.json scalability-review/infrastructure.json`. For every mismatch it lists, ask the user which is correct (every time; do not choose for them) and write the answer in `notes.md`. Check by hand what it says it cannot compare.
 

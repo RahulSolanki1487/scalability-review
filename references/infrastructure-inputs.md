@@ -25,7 +25,7 @@ A key that is absent has not been asked. `null` means the user said "unknown": d
 
 ## Conflicts with the repo
 
-After inventory, run `python scripts/infra_compare.py scalability-review/inventory.json scalability-review/infrastructure.json`. It lists places where the file and the repo disagree (a cache the file has but the manifests lack, autoscaling that the manifests do not define). For each mismatch, ask the user which is correct, every time; do not decide for them. Record the answer in notes.md and fix infrastructure.json if the user says the file is wrong. Fields it cannot check (SKU, instances outside Kubernetes, database settings) you compare by hand against Bicep, Terraform, Helm values or app config when those exist.
+After inventory, run `python scripts/infra_compare.py scalability-review/inventory.json scalability-review/infrastructure.json`. It lists places where the file and the repo disagree (a cache the file has but the manifests lack, autoscaling that the manifests do not define). For each mismatch, ask the user which is correct, every time; do not decide for them. Record the answer in notes.md and fix infrastructure.json if the user says the file is wrong. It also compares the compute SKU, instance count and autoscaling with the Bicep or Terraform in the repo (`iac` in inventory.json). Fields it cannot check (database settings, anything the templates leave to parameters) you compare by hand against Helm values or app config when those exist.
 
 ## Using the answers
 

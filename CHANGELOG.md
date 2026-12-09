@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.0
+- New `scripts/iac_facts.py`: reads Bicep and Terraform (App Service plan, EC2, ECS, auto scaling, databases, storage, alarms) into facts and hints: `IAC-SINGLE`, `IAC-AUTOSCALE`, `IAC-HEALTH`, `IAC-DBTIER`, `IAC-DBHA`, `IAC-BACKUP`, `IAC-PUBLIC`, `IAC-MONITOR`. Parsers and hint rules are registries, so a new file type or rule is an addition. Values that come from parameters are unknown, never guessed. inventory.json now has an `iac` block.
+- infra_compare.py compares the file's compute SKU, instance count and autoscaling with the templates and asks the user which is right.
+- New `scripts/unreferenced.py`: classes named nowhere else in the repo (dead-code candidates; Spring and Angular annotated classes, entry points, framework-discovered files and load-test scripts are exempt). inventory.json has `unreferenced_types`.
+- scan_signals.py: `APP-PATH` finds client-supplied names used in file paths in C#, JavaScript, Python and Java (security note, not scored).
+- Dummies: the Bicep and Terraform GAP markers became `PLANTED:IAC-*` true positives, `RateService` is `PLANTED:CODE-UNUSED`, the upload is `PLANTED:APP-PATH`; the tests check inventory hints the same way as scanner hits.
+
 ## 0.4.2
 - Found by running the skill on `node-problems`, `python-problems` and `azure-bicep-problems`. scan_signals.py: Python, C# and Java import lines are no longer treated as uses (an `import lru_cache` line was reported as in-memory state); new patterns for `axios` calls without a timeout (`RES-TIMEOUT`) and `requests` inside an async Python route (`APP-BLOCK`); hits in start-up or command-line code (`scripts/`, `seed*`, `boot*`, `migrate*`) carry `likely_noise` for `APP-BLOCK` and `OBS-LOGS`.
 - inventory.py: Bicep and Terraform files are detected as stacks; `lifecycle_to_check` includes the Node `engines` range, Python version (`.python-version`, `requires-python`) and a pinned Django version.
