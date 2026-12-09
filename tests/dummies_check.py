@@ -22,7 +22,7 @@ MARK = re.compile(r"PLANTED:(FALSEPOS:)?([A-Z]+-[A-Z0-9]+|GAP)")
 SKIP = {"node_modules", "__pycache__", ".git"}
 # Scanner ids that the dummy projects (every stack except Java, which has tests/fixtures/java-api) must each exercise.
 REQUIRED_IDS = {"APP-BLOCK", "APP-STATE", "DATA-UNBOUNDED", "DATA-POOL", "DATA-N1", "APP-LOOPAWAIT", "RES-TIMEOUT",
-                "OBS-LOGS", "FE-BUNDLE", "FE-POLL", "INFRA-IMAGE"}
+                "OBS-LOGS", "DATA-LAZY", "RES-RETRY", "FE-BUNDLE", "FE-POLL", "INFRA-IMAGE"}
 
 
 def projects():

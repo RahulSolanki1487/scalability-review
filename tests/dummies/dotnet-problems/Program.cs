@@ -3,7 +3,8 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Caching.Memory;
 
 var builder = WebApplication.CreateBuilder(args);
-// PLANTED:GAP lazy-loading proxies turn every navigation property access into a query (N+1); the scanner has no EF Core pattern
+// PLANTED:DATA-LAZY lazy-loading proxies turn every navigation property access into a query (N+1)
+// PLANTED:RES-RETRY no EnableRetryOnFailure, so transient SQL failures reach the user
 builder.Services.AddDbContext<AppDb>(o => o.UseLazyLoadingProxies().UseSqlServer("Server=db;Database=shop"));
 builder.Services.AddMemoryCache();
 var app = builder.Build();

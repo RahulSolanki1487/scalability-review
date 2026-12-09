@@ -4,7 +4,7 @@ using Serilog;
 
 var builder = WebApplication.CreateBuilder(args);
 builder.Host.UseSerilog();
-builder.Services.AddDbContext<AppDb>(o => o.UseSqlServer("Server=db;Database=shop"));
+builder.Services.AddDbContext<AppDb>(o => o.UseSqlServer("Server=db;Database=shop", s => s.EnableRetryOnFailure()));
 builder.Services.AddStackExchangeRedisCache(o => o.Configuration = "redis:6379");
 builder.Services.AddHttpClient("rates", c => c.Timeout = TimeSpan.FromSeconds(2)).AddTransientHttpErrorPolicy(p => p.WaitAndRetryAsync(2, _ => TimeSpan.FromMilliseconds(200)));
 builder.Services.AddHealthChecks();

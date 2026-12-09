@@ -268,6 +268,8 @@ skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
 check("SKILL.md: wires in infrastructure inputs and always asks on conflicts",
       "infra_inputs.py" in skill and "infra_compare.py" in skill and "every time" in skill)
 check("SKILL.md: has a greenfield mode that compares all three providers", "plan_infra.py" in skill and "Greenfield" in skill and "Azure, AWS and self-hosted" in skill)
+dn = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", "dotnet-problems")))
+check("inventory: lifecycle_to_check lists the .NET TargetFramework", dn["lifecycle_to_check"] == ["net8.0 (TargetFramework in Api.csproj)"])
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
 check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)

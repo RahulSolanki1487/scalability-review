@@ -19,7 +19,6 @@ public class ReportService
 
     public int Total(AppDb db)
     {
-        // PLANTED:GAP a read-only query without AsNoTracking makes EF track every row; the scanner has no EF Core pattern
         return db.Orders.Count();
     }
 }
