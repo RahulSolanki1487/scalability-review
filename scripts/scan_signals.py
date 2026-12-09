@@ -11,11 +11,15 @@ import re
 import sys
 
 SKIP_DIRS = {".git", "node_modules", "bin", "obj", "dist", "build", ".venv", "venv",
-             "__pycache__", ".next", ".angular", "target", "vendor", "scalability-review"}
+             "__pycache__", ".next", ".angular", "target", "vendor", "scalability-review",
+             ".demo-build", "publish", "coverage", ".gradle", "Pods"}  # build and publish output
 # Test code is not production load: skip these directories and file names.
 TEST_DIRS = {"test", "tests", "__tests__", "spec", "specs", "e2e", "__mocks__"}
 TEST_FILE_RE = re.compile(r"(^test_.*\.py$|_test\.py$|\.(test|spec)\.[jt]sx?$|[a-z0-9](Tests?|IT)\.(java|kt|cs)$)")
 MAX_FILE = 600_000
+MINIFIED_LINE = 800  # a source line this long means a bundle, not code someone wrote
+# Generated service-worker files and the copy of the web build inside a Capacitor project.
+GENERATED_RE = re.compile(r"(^|/)(ngsw-worker|safety-worker|worker-basic\.min)\.js$|/assets/public/|/App/App/public/")
 MAX_HITS_PER_ID = 60
 JS = {".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue"}
 PY = {".py"}
@@ -29,7 +33,7 @@ CFG_FILE_RE = re.compile(r"^((application|bootstrap)[\w.-]*\.(ya?ml|properties)|
 PATTERNS = [
     ("APP-BLOCK", "app", "Synchronous I/O in server code", r"\b(readFileSync|writeFileSync|execSync|spawnSync)\b", JS,
      "Blocks the event loop; throughput collapses under concurrency."),
-    ("APP-BLOCK", "app", "Blocking call on async result", r"\.(Result|GetAwaiter\(\)\.GetResult\(\))\b|\.Wait\(\)", CS,
+    ("APP-BLOCK", "app", "Blocking call on async result", r"(Async\([^()]*\)|\bTask\w*|\bawait\b[^;]*)\.Result\b|\.GetAwaiter\(\)\.GetResult\(\)|\.Wait\(\)", CS,
      "Thread-pool starvation under load."),
     ("APP-BLOCK", "app", "time.sleep in server code", r"\btime\.sleep\(", PY,
      "Blocks a worker; fatal inside async routes."),
@@ -119,6 +123,10 @@ def is_config(name):
     return bool(CFG_FILE_RE.match(name))
 
 
+def is_generated(rel, lines):
+    return bool(GENERATED_RE.search(rel)) or any(len(ln) > MINIFIED_LINE for ln in lines)
+
+
 def kind(ext):
     return "js" if ext in JS else "py" if ext in PY else "cs" if ext in CS else "jv" if ext in JV else None
 
@@ -134,6 +142,8 @@ def scan_file(path, rel, hits, counts):
             lines = f.read().splitlines()
     except OSError:
         return
+    if is_generated(rel, lines):
+        return
     k = kind(ext)
     is_async_py = ext in PY and any("async def" in ln for ln in lines)
     for n, line in enumerate(lines, 1):
@@ -147,6 +157,9 @@ def scan_file(path, rel, hits, counts):
                 continue
             if pid == "APP-BLOCK" and ext in PY and not is_async_py:
                 continue
+            if pid == "RES-RETRY" and (any("EnableRetryOnFailure" in w for w in lines[n - 1:n + 8])
+                                       or any("IDesignTimeDbContextFactory" in w for w in lines)):
+                continue  # retry set in the options lambda a few lines below, or design-time tooling only
             add(hits, counts, pid, layer, title, why, rel, n, stripped)
         # Query or remote call inside a loop (N+1 candidate)
         if k and QUERY_RE.search(line) and not LOOP_RE[k].search(line):

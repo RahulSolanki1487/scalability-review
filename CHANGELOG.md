@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.5.1
+- Found by running the skill on a real .NET, Angular and Bicep repo (FoodDelivery). scan_signals.py: build and publish output (`.demo-build`, `publish`, minified bundles with very long lines, generated service workers and the Capacitor copy of the web build) is skipped; `APP-BLOCK` no longer matches a property named `Result`, only `.Result` on a task; `RES-RETRY` is not reported when `EnableRetryOnFailure` is set in the options a few lines below, or in a design-time factory.
+- unreferenced.py: static extension classes, classes found by tooling through a base type (design-time factory, migration snapshot, Android activity) and `*.Tests` projects are no longer candidates; a class used only by a test project is marked `only_in_tests`.
+- inventory.py: the built-in ASP.NET Core rate limiter counts as rate limiting.
+- iac_facts.py: a value that comes from a parameter (for example `zoneRedundant: zoneRedundant`) is unknown, not reported as missing; resources are named in hints; `.bicepparam` values are recorded in `parameters`, so the reviewer sees which profile production deploys.
+- Still manual: Angular `.filter` / `.find` calls inside loops are reported as `DATA-N1`; following Bicep variables and modules to the sizes of the deployed profile.
+
 ## 0.5.0
 - New `scripts/iac_facts.py`: reads Bicep and Terraform (App Service plan, EC2, ECS, auto scaling, databases, storage, alarms) into facts and hints: `IAC-SINGLE`, `IAC-AUTOSCALE`, `IAC-HEALTH`, `IAC-DBTIER`, `IAC-DBHA`, `IAC-BACKUP`, `IAC-PUBLIC`, `IAC-MONITOR`. Parsers and hint rules are registries, so a new file type or rule is an addition. Values that come from parameters are unknown, never guessed. inventory.json now has an `iac` block.
 - infra_compare.py compares the file's compute SKU, instance count and autoscaling with the templates and asks the user which is right.

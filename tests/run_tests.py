@@ -326,6 +326,66 @@ with tempfile.TemporaryDirectory() as ctd:
     okf = tmp_json(ctd, "okf.json", {"compute": {"sku": "B1", "instances": 1, "autoscale": {"enabled": False}}})
     check("compare: file matching the Bicep gives no compute mismatches",
           json.loads(run(os.path.join(ROOT, "scripts", "infra_compare.py"), civ_path, okf))["mismatches"] == [])
+def write_files(base, files):
+    for name, body in files.items():
+        path = os.path.join(base, *name.split("/"))
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w", encoding="utf-8") as fh:
+            fh.write(body)
+
+
+with tempfile.TemporaryDirectory() as ntd:
+    write_files(ntd, {
+        "wwwroot/chunk.js": "console.log(1);" + "a" * 900 + "\n",                    # minified bundle
+        "wwwroot/ngsw-worker.js": "console.log('worker');\n",                         # generated service worker
+        "android/app/src/main/assets/public/main.js": "console.log('copy');\n",       # Capacitor copy of the web build
+        ".demo-build/publish/x.js": "console.log('built');\n",                        # publish output
+        "src/real.js": "console.log('real');\n",
+        "Svc.cs": "class A { void M() { var a = ctx.Result is null; var b = http.GetStringAsync(u).Result; } }\n",
+        "Retry.cs": "class B { void M(DbContextOptionsBuilder o) {\n  o.UseSqlServer(cs, sql =>\n  {\n    sql.EnableRetryOnFailure();\n  });\n} }\n",
+        "Bare.cs": "class C { void M(DbContextOptionsBuilder o) { o.UseSqlServer(cs); } }\n",
+        "Factory.cs": "class F : IDesignTimeDbContextFactory<Db> { Db Create() { var o = new B().UseSqlServer(cs); return null; } }\n",
+    })
+    sc = json.loads(run(os.path.join(ROOT, "scripts", "scan_signals.py"), ntd))
+    check("scanner: minified, generated and publish output is skipped, real source is not",
+          {h["file"] for h in sc["hits"] if h["id"] == "OBS-LOGS"} == {"src/real.js"})
+    blocks = [h for h in sc["hits"] if h["id"] == "APP-BLOCK"]
+    check("scanner: .Result on a task is APP-BLOCK, a property named Result is not",
+          len(blocks) == 1 and "GetStringAsync" in blocks[0]["snippet"])
+    check("scanner: UseSqlServer is RES-RETRY only without EnableRetryOnFailure in its options or a design-time factory",
+          {h["file"] for h in sc["hits"] if h["id"] == "RES-RETRY"} == {"Bare.cs"})
+
+with tempfile.TemporaryDirectory() as dtd:
+    write_files(dtd, {
+        "Api/Program.cs": "var app = Build();\napp.UseRateLimiter();\napp.MapGet(\"/\", () => 1);\n",
+        "Api/Api.csproj": "<Project><PropertyGroup><TargetFramework>net10.0</TargetFramework></PropertyGroup></Project>\n",
+        "Api/Ext.cs": "public static class WebExtensions { public static void Go(this App a) { } }\n",
+        "Api/Used.cs": "public class Used { }\n",
+        "Api/Main.cs": "var u = new Used();\n",
+        "Api/Helper.cs": "public class OnlyTested { }\n",
+        "Api/Design.cs": "public class DbFactory : IDesignTimeDbContextFactory<Db> { }\n",
+        "Api.Tests/T.cs": "public class T { OnlyTested x; }\n",
+        "Api.Tests/Fake.cs": "public class FakeThing { }\n",
+    })
+    ref = unreferenced.find(dtd)
+    check("unreferenced: extension classes, design-time factories and test projects are not candidates",
+          [d["name"] for d in ref] == ["OnlyTested"] and ref[0].get("only_in_tests") is True)
+    dinv = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), dtd))
+    check("inventory: the built-in ASP.NET Core rate limiter counts as rate limiting",
+          "no rate limiting library found" not in dinv["absence_hints"] and "AspNetCore RateLimiter (built in)" in dinv["detected"]["resilience"])
+
+with tempfile.TemporaryDirectory() as btd:
+    write_files(btd, {
+        "infra/main.bicep": "resource db 'Microsoft.Sql/servers/databases@2023-08-01-preview' = {\n  properties: { zoneRedundant: zoneRedundant }\n}\n"
+                            "resource plan 'Microsoft.Web/serverfarms@2023-01-01' = {\n  sku: { name: 'P1v3', capacity: 1 }\n}\n",
+        "infra/main.prod.bicepparam": "using './main.bicep'\nparam sizeProfile = 'launch' // later 'scale'\nparam location = 'centralindia'\n",
+    })
+    bf = iac_facts.collect(btd)
+    check("iac: a zoneRedundant value that comes from a parameter is unknown, not reported as missing",
+          "IAC-DBHA" not in {h["id"] for h in bf["hints"]} and bf["database"][0]["redundant"] == "unknown")
+    check("iac: .bicepparam values are recorded and the plan is named in the hint",
+          bf["parameters"]["infra/main.prod.bicepparam"]["sizeProfile"] == "launch"
+          and any("plan plan" in h["text"] for h in bf["hints"] if h["id"] == "IAC-SINGLE"))
 check("SKILL.md: covers likely_noise hits and code-derived per-instance limits", "likely_noise" in skill and "capacity.py` does not read code" in skill)
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)

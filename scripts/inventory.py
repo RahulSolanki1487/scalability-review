@@ -121,7 +121,10 @@ def main(root):
                 if "readinessProbe" in t or "livenessProbe" in t: k8s["probes"] = True
                 if "resources:" in t and "limits:" in t: k8s["resources"] = True
             if ext in (".js", ".ts", ".py", ".cs", ".java", ".kt", ".go", ".rb", ".php"):
-                n = len(ROUTE_RE.findall(read(full)))
+                src = read(full)
+                if ext == ".cs" and ("AddRateLimiter" in src or "UseRateLimiter" in src):
+                    found["resilience"].add("AspNetCore RateLimiter (built in)")
+                n = len(ROUTE_RE.findall(src))
                 if n:
                     routes[rel] = n
             if fn.lower().startswith(("k6", "locustfile")) or "loadtest" in rel.lower():
