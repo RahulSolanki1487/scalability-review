@@ -1,0 +1,10 @@
+services:
+  app:
+    # PLANTED:INFRA-IMAGE the :latest tag makes deploys irreproducible
+    image: myorg/app:latest
+    # PLANTED:GAP no memory or CPU limits, so one runaway container can starve the host
+    ports: ["8080:8080"]
+  db:
+    image: postgres:16
+    # PLANTED:GAP the data directory has no volume, so data is lost when the container is recreated, and the database port is published to the host
+    ports: ["5432:5432"]

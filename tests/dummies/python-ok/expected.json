@@ -1,0 +1,7 @@
+{
+  "description": "The same service built to scale: no planted problems",
+  "stacks": [
+    "python"
+  ],
+  "no_inventory_hints": true
+}

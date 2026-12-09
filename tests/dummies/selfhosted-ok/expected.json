@@ -1,0 +1,13 @@
+{
+  "description": "The same stack built to scale: no planted problems",
+  "deploy_files": [
+    "Dockerfile",
+    "docker-compose.yml"
+  ],
+  "kubernetes_signals": {
+    "replicas_1": false,
+    "hpa": true,
+    "probes": true,
+    "resources": true
+  }
+}

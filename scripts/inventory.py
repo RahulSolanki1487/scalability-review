@@ -61,6 +61,7 @@ def main(root):
     ext_count = {}
     config_texts, config_files = [], []
     base_images, java_version, boot_version = [], None, None
+    dotnet_targets = {}
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
@@ -81,6 +82,10 @@ def main(root):
                 config_texts.append(read(full).lower())
             if fn.lower().startswith("dockerfile"):
                 base_images += re.findall(r"^\s*FROM\s+(?:--platform=\S+\s+)?(\S+)", read(full), re.M | re.I)
+            if ext == ".csproj":
+                m = re.search(r"<TargetFrameworks?>\s*([^<\s;]+)", read(full))
+                if m:
+                    dotnet_targets[rel] = m.group(1)
             if fn == "pom.xml":
                 t = read(full)
                 m = re.search(r"<java\.version>\s*([^<\s]+)", t)
@@ -91,7 +96,7 @@ def main(root):
                 deploy.append(rel)
             if ext in (".yml", ".yaml") and ("k8s" in rel.lower() or "kube" in rel.lower()
                                              or "helm" in rel.lower() or "deploy" in rel.lower()):
-                t = read(full)
+                t = "\n".join(ln for ln in read(full).splitlines() if not ln.lstrip().startswith("#"))  # ignore comments
                 if re.search(r"replicas:\s*1\b", t): k8s["replicas_1"] = True
                 if "HorizontalPodAutoscaler" in t or "ScaledObject" in t: k8s["hpa"] = True
                 if "readinessProbe" in t or "livenessProbe" in t: k8s["probes"] = True
@@ -122,7 +127,8 @@ def main(root):
             spring_hints.append("Spring Boot + JPA: spring.jpa.open-in-view not set (defaults to true: a DB connection is held for the whole request)")
         if spring["actuator"] and not spring["management_configured"]:
             spring_hints.append("actuator dependency present but no management.* config (no metrics export, default endpoint exposure)")
-    lifecycle = ([f"Java {java_version} (pom.xml)"] if java_version else []) + \
+    lifecycle = [f"{tf} (TargetFramework in {f})" for f, tf in sorted(dotnet_targets.items())] + \
+                ([f"Java {java_version} (pom.xml)"] if java_version else []) + \
                 ([f"Spring Boot {boot_version} (pom.xml parent)"] if boot_version else []) + \
                 [f"base image {i} (Dockerfile)" for i in base_images if i.lower() != "scratch"]
     top_route_files = sorted(routes.items(), key=lambda kv: -kv[1])[:10]

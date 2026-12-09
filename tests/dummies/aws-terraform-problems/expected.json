@@ -1,0 +1,6 @@
+{
+  "description": "AWS infrastructure as code with common scale blockers (all manual-review: the scanner does not read Terraform)",
+  "deploy_files": [
+    "main.tf"
+  ]
+}

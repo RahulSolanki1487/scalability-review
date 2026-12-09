@@ -1,0 +1,7 @@
+{
+  "description": "Angular app with bundle, polling and routing problems",
+  "stacks": [
+    "angular",
+    "node"
+  ]
+}

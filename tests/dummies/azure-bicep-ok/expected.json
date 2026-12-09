@@ -1,0 +1,6 @@
+{
+  "description": "The same stack built to scale: no planted problems",
+  "deploy_files": [
+    "infra/main.bicep"
+  ]
+}

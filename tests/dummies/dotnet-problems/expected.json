@@ -1,0 +1,14 @@
+{
+  "description": "ASP.NET Core and EF Core code with the classic scalability mistakes",
+  "stacks": [
+    "dotnet"
+  ],
+  "inventory_hints": [
+    "no queue",
+    "no cache",
+    "no rate limiting",
+    "no metrics",
+    "no load test",
+    "no deploy"
+  ]
+}

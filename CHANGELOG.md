@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.0
+- Dummy projects in `tests/dummies/` for Node, Python, .NET, React, Angular, Vue, Azure Bicep, AWS Terraform and self-hosted (Compose and Kubernetes): a problems project and a well-built twin each (18 projects). Planted problems carry `PLANTED:` markers: true positives (the scanner must report them), false positives (known noise, for example `new SqlConnection` in .NET and `ToList()` on a small list) and gaps (no detector yet, 26 documented). `tests/dummies_check.py` asserts the scanner, inventory and every pattern against the markers and prints the known-gap backlog.
+- inventory.py: Kubernetes signals ignore commented lines. The dummies exposed it: the word HorizontalPodAutoscaler in a YAML comment was reported as autoscaling present.
+
 ## 0.3.4
 - Local CI (`ci/local_ci.py`): checks for tests, Python syntax, JSON validity, SKILL.md frontmatter, relative Markdown links, a changelog entry for skill changes, and repository hygiene. `pr` and `merge` subcommands gate opening and merging a pull request on those checks (refuse on main, with uncommitted changes, or on a commit that is not the PR head; merge asks first). Optional `.githooks/pre-push`.
 - GitHub workflow `.github/workflows/ci.yml` added but manual-only (off); it calls the same script. `ci/README.md` explains how to turn it on and when to make it a required check.

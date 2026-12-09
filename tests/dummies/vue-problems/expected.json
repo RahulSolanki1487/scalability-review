@@ -1,0 +1,6 @@
+{
+  "description": "Vue app with bundle, polling and rendering problems",
+  "stacks": [
+    "node"
+  ]
+}

@@ -268,6 +268,8 @@ skill = open(os.path.join(ROOT, "SKILL.md"), encoding="utf-8").read()
 check("SKILL.md: wires in infrastructure inputs and always asks on conflicts",
       "infra_inputs.py" in skill and "infra_compare.py" in skill and "every time" in skill)
 check("SKILL.md: has a greenfield mode that compares all three providers", "plan_infra.py" in skill and "Greenfield" in skill and "Azure, AWS and self-hosted" in skill)
+dn = json.loads(run(os.path.join(ROOT, "scripts", "inventory.py"), os.path.join(ROOT, "tests", "dummies", "dotnet-problems")))
+check("inventory: lifecycle_to_check lists the .NET TargetFramework", dn["lifecycle_to_check"] == ["net8.0 (TargetFramework in Api.csproj)"])
 check("SKILL.md: tells the reviewer to check lifecycle_to_check against vendor dates", "lifecycle_to_check" in skill)
 check("SKILL.md: asks for data_rows_table and limits silent defaults", "data_rows_table" in skill and "silently" in skill)
 check("SKILL.md: warns about the untracked output folder and id prefixes", "untracked" in skill and "prefix must match the layer" in skill)
@@ -285,6 +287,11 @@ with tempfile.TemporaryDirectory() as d:
     check("markdown shows advisory flags and marks default headroom", "Capacity flags (advisory" in md and "headroom (default" in md)
     check("markdown ranks DATA-01 or APP-01 first", md.index("DATA-01") < md.index("INFRA-01"))
     check("html has diagram and no unreplaced placeholders", "<svg" in html and "{{" not in html)
+
+# ---- dummy projects (tests/dummies): scanner and inventory checked against PLANTED markers
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dummies_check
+dummies_check.run(check)
 
 # ---- local CI (ci/local_ci.py): checks, and the gated pr and merge flows with a fake shell
 import importlib.util
