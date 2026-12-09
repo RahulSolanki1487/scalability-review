@@ -2,14 +2,14 @@
 
 A Claude skill that reviews a code repository for scalability. You give it your traffic and growth targets; it reads the repo and returns a ranked list of fixes, each with file and line evidence, why it matters at your load, a recommendation and a way to verify it.
 
-Status: early draft, version 0.2.0 (see [CHANGELOG.md](CHANGELOG.md)). Validated on one Spring Boot and React repo, with fixtures for Node and Java. Python and .NET checks are guidance only so far, without tested scanner patterns.
+Status: version 0.5.1 (see [CHANGELOG.md](CHANGELOG.md)). Validated on real runs against a Spring Boot and React app and a .NET, Angular and Bicep app, and on [dummy projects](tests/dummies/README.md) with planted problems for Node, Python, .NET, React, Angular, Vue, Azure Bicep, AWS Terraform and self-hosted setups. The scanner has tested patterns for Node, Python, .NET and Java; frontend checks cover React, Angular and Vue.
 
 ## What it does
 
 1. **Asks for the numbers first:** peak RPS or users, growth multiplier and horizon, data size and growth, cloud, team size, budget, traffic shape, headroom. It also asks about the infrastructure that is deployed today (compute, database, cache, queue, CDN, measured numbers), or reads it from an `infrastructure.json` file and asks only for what is missing. It does not scan before it has them.
-2. **Discovers the repo:** stacks, datastores, queues, caches, deploy files, busiest routes, and runtime and image versions to check for support status.
+2. **Discovers the repo:** stacks, datastores, queues, caches, deploy files, busiest routes, and runtime, framework and image versions to check for support status (.NET target framework, Node, Python, Django, Java, Spring Boot, base images). It also reads Bicep and Terraform for facts and hints (single instance, no autoscale, small database tier, no zone redundancy, public storage, no alarms) and lists classes that nothing else mentions as dead-code candidates.
 3. **Computes targets:** target RPS, instances, DB connections and rows at the horizon. Figures that depend on a guessed per-instance RPS are marked unverified; measured values from `infrastructure.json` replace the guesses and show the gap between today's instances and the target. If the file disagrees with the repo (for example it claims a cache the code does not use), the skill asks you which is correct. Capacity flags (queue, cache, read replica, autoscaling) are advisory: a candidate must be confirmed in the code before it becomes a finding.
-4. **Scans for candidates:** anti-patterns such as unbounded queries, N+1 loops, blocking calls, in-memory state, unpooled connections, per-request logging, open-in-view, eager fetch, and deprecated or `:latest` images. Test code is skipped. Every hit is a candidate that the reviewer confirms by reading the code.
+4. **Scans for candidates:** anti-patterns such as unbounded queries, N+1 loops, blocking calls, in-memory state, unpooled connections, missing timeouts and retries, per-request logging, open-in-view, eager fetch, EF Core lazy loading, client-supplied names in file paths, and deprecated or `:latest` images. Test code, build output and minified bundles are skipped, and hits in start-up or command-line code are marked `likely_noise`. Every hit is a candidate that the reviewer confirms by reading the code.
 5. **Scores and reports:** each finding gets impact, effort, urgency and confidence, is sorted into fix now, plan next or watch, and rendered as Markdown and HTML with a load-test plan and coverage notes.
 
 It prefers caching, indexes, pooling, queues and scaling out before microservices or sharding, and it filters advice by team size and budget. It never edits the repo under review: outputs go to a `scalability-review/` folder inside it.
@@ -58,7 +58,7 @@ Then ask Claude something like "review this repo for scalability" or "can this a
 | --- | --- |
 | `SKILL.md` | The workflow Claude follows |
 | `references/` | Checklists (principles, app, data, infra, resilience, observability), stack notes (Node, Python, .NET/Java, frontend), cloud notes (Azure, AWS, self-hosted) and the scoring rubric |
-| `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py`, `infra_inputs.py`, `infra_compare.py`, `plan_infra.py` (Python 3, standard library only) |
+| `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py`, `infra_inputs.py`, `infra_compare.py`, `plan_infra.py`, `iac_facts.py`, `unreferenced.py` (Python 3, standard library only) |
 | `assets/` | Finding schema and HTML report template |
 | `examples/` | Sample `params.json`, `infrastructure.json` and `findings.json`, plus a full [sample review](examples/sample-review/) |
 | `tests/` | `run_tests.py`, small fixture repos, and [dummy projects](tests/dummies/README.md) for every technology (a problems project and a well-built twin each) |
@@ -72,6 +72,8 @@ python scripts/capacity.py params.json [infrastructure.json] > capacity.json
 python scripts/infra_compare.py inventory.json infrastructure.json   # file vs repo mismatches
 python scripts/plan_infra.py params.json [infrastructure.json] > infra-plan.json   # hosting plan for a new app
 python scripts/scan_signals.py <repo> > signals.json
+python scripts/iac_facts.py <repo> > iac.json   # Bicep and Terraform facts and hints (inventory.py includes them too)
+python scripts/unreferenced.py <repo> > unreferenced.json   # dead-code candidates (inventory.py includes them too)
 python scripts/render_report.py <review-folder>   # needs findings.json
 ```
 
@@ -86,6 +88,8 @@ Planted-problem fixtures must be found, well-configured fixtures must produce no
 ## Limits
 
 - The scanner is pattern-based. It cannot see absences (no queue, one instance) except through the inventory hints, and it cannot measure anything.
+- Bicep and Terraform are read as text: modules, loops and parameters are not followed, so a value that comes from a parameter is "unknown" and the reviewer finds which profile is deployed. Dead-code detection goes by class name and can miss reflection or injection by interface.
+- Some noise remains by design: for example in-memory `.filter` or `.find` calls inside loops in frontend code are reported as N+1 candidates. The reviewer dismisses them.
 - Capacity numbers and thresholds are rules of thumb. Load-test before relying on them.
 - Support dates for runtimes and frameworks are looked up at review time, not hard-coded.
 
