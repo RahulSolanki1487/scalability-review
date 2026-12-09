@@ -1,0 +1,7 @@
+{
+  "description": "The same app built to ship less and render less: no planted problems",
+  "stacks": [
+    "angular",
+    "node"
+  ]
+}

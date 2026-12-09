@@ -1,0 +1,6 @@
+{
+  "description": "React app with bundle, polling and rendering problems",
+  "stacks": [
+    "node"
+  ]
+}

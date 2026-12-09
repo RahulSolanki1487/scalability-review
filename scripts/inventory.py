@@ -91,7 +91,7 @@ def main(root):
                 deploy.append(rel)
             if ext in (".yml", ".yaml") and ("k8s" in rel.lower() or "kube" in rel.lower()
                                              or "helm" in rel.lower() or "deploy" in rel.lower()):
-                t = read(full)
+                t = "\n".join(ln for ln in read(full).splitlines() if not ln.lstrip().startswith("#"))  # ignore comments
                 if re.search(r"replicas:\s*1\b", t): k8s["replicas_1"] = True
                 if "HorizontalPodAutoscaler" in t or "ScaledObject" in t: k8s["hpa"] = True
                 if "readinessProbe" in t or "livenessProbe" in t: k8s["probes"] = True

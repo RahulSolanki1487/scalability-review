@@ -1,0 +1,14 @@
+{
+  "description": "FastAPI and Django code with the classic Python scalability mistakes",
+  "stacks": [
+    "python"
+  ],
+  "inventory_hints": [
+    "no queue",
+    "no cache",
+    "no rate limiting",
+    "no metrics",
+    "no load test",
+    "no deploy"
+  ]
+}

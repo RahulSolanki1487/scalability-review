@@ -1,0 +1,14 @@
+{
+  "description": "Express API with the classic server-side scalability mistakes",
+  "stacks": [
+    "node"
+  ],
+  "inventory_hints": [
+    "no queue",
+    "no cache",
+    "no rate limiting",
+    "no metrics",
+    "no load test",
+    "no deploy"
+  ]
+}

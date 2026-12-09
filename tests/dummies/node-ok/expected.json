@@ -1,0 +1,7 @@
+{
+  "description": "The same API built to scale: no planted problems",
+  "stacks": [
+    "node"
+  ],
+  "no_inventory_hints": true
+}

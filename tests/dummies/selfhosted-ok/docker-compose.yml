@@ -1,0 +1,13 @@
+services:
+  app:
+    image: myorg/app:1.4.2
+    ports: ["8080:8080"]
+    deploy:
+      resources:
+        limits: { cpus: "1.0", memory: 512M }
+  db:
+    image: postgres:16.3
+    volumes:
+      - dbdata:/var/lib/postgresql/data
+volumes:
+  dbdata: {}

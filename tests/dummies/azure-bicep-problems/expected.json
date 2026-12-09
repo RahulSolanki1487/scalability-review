@@ -1,0 +1,6 @@
+{
+  "description": "Azure infrastructure as code with common scale blockers (all manual-review: the scanner does not read Bicep)",
+  "deploy_files": [
+    "infra/main.bicep"
+  ]
+}

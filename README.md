@@ -61,7 +61,7 @@ Then ask Claude something like "review this repo for scalability" or "can this a
 | `scripts/` | `inventory.py`, `capacity.py`, `scan_signals.py`, `render_report.py`, `infra_inputs.py`, `infra_compare.py`, `plan_infra.py` (Python 3, standard library only) |
 | `assets/` | Finding schema and HTML report template |
 | `examples/` | Sample `params.json`, `infrastructure.json` and `findings.json`, plus a full [sample review](examples/sample-review/) |
-| `tests/` | `run_tests.py` and fixture repos |
+| `tests/` | `run_tests.py`, small fixture repos, and [dummy projects](tests/dummies/README.md) for every technology (a problems project and a well-built twin each) |
 
 ## Run the scripts by hand
 

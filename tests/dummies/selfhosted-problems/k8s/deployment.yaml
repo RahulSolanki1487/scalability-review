@@ -1,0 +1,18 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: app
+spec:
+  # PLANTED:GAP a single replica and no HorizontalPodAutoscaler: no redundancy and no scale-out
+  replicas: 1
+  selector:
+    matchLabels: { app: app }
+  template:
+    metadata:
+      labels: { app: app }
+    spec:
+      containers:
+        # PLANTED:GAP no readiness or liveness probes and no resource requests or limits
+        - name: app
+          # PLANTED:GAP the :latest tag in a Kubernetes manifest (the scanner does not read these files)
+          image: myorg/app:latest

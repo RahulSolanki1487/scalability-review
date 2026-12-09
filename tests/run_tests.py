@@ -286,6 +286,11 @@ with tempfile.TemporaryDirectory() as d:
     check("markdown ranks DATA-01 or APP-01 first", md.index("DATA-01") < md.index("INFRA-01"))
     check("html has diagram and no unreplaced placeholders", "<svg" in html and "{{" not in html)
 
+# ---- dummy projects (tests/dummies): scanner and inventory checked against PLANTED markers
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import dummies_check
+dummies_check.run(check)
+
 # ---- local CI (ci/local_ci.py): checks, and the gated pr and merge flows with a fake shell
 import importlib.util
 spec = importlib.util.spec_from_file_location("local_ci", os.path.join(ROOT, "ci", "local_ci.py"))

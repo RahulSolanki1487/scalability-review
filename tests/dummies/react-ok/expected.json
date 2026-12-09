@@ -1,0 +1,6 @@
+{
+  "description": "The same app built to ship less and poll less: no planted problems",
+  "stacks": [
+    "node"
+  ]
+}

@@ -1,0 +1,13 @@
+{
+  "description": "Docker Compose and Kubernetes files with common scale blockers",
+  "deploy_files": [
+    "Dockerfile",
+    "docker-compose.yml"
+  ],
+  "kubernetes_signals": {
+    "replicas_1": true,
+    "hpa": false,
+    "probes": false,
+    "resources": false
+  }
+}
