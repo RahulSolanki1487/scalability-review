@@ -286,4 +286,112 @@ with tempfile.TemporaryDirectory() as d:
     check("markdown ranks DATA-01 or APP-01 first", md.index("DATA-01") < md.index("INFRA-01"))
     check("html has diagram and no unreplaced placeholders", "<svg" in html and "{{" not in html)
 
+# ---- local CI (ci/local_ci.py): checks, and the gated pr and merge flows with a fake shell
+import importlib.util
+spec = importlib.util.spec_from_file_location("local_ci", os.path.join(ROOT, "ci", "local_ci.py"))
+lc = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(lc)
+
+
+class FakeShell:
+    def __init__(self, replies=None):
+        self.replies, self.calls = replies or {}, []
+
+    def run(self, args, cwd=None):
+        self.calls.append(list(args))
+        for prefix, reply in self.replies.items():
+            if tuple(args[:len(prefix)]) == prefix:
+                return reply
+        return 0, "", ""
+
+    def ran(self, *prefix):
+        return any(tuple(c[:len(prefix)]) == prefix for c in self.calls)
+
+
+def make_repo(td, files):
+    for name, text in files.items():
+        full = os.path.join(td, name)
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w", encoding="utf-8") as fh:
+            fh.write(text)
+    return lc.Context(td, FakeShell())
+
+
+good_skill = "---\nname: scalability-review\ndescription: does things\n---\n# x\n"
+with tempfile.TemporaryDirectory() as td:
+    ctx = make_repo(td, {"SKILL.md": good_skill, "a.json": "{}", "README.md": "[ok](SKILL.md) [web](https://x.y) [anchor](SKILL.md#top)",
+                         "scripts/ok.py": "x = 1\n"})
+    check("local ci: a clean repo passes json, skill, links and compile",
+          all(r.ok for r in lc.run_checks(ctx, lc.CHECKS, only=["json", "skill", "links", "compile"])))
+with tempfile.TemporaryDirectory() as td:
+    ctx = make_repo(td, {"SKILL.md": "---\nname: other\n---\n", "bad.json": "{oops", "README.md": "[gone](nope.md)", "scripts/bad.py": "def (:\n"})
+    res = {r.name: r for r in lc.run_checks(ctx, lc.CHECKS, only=["json", "skill", "links", "compile"])}
+    check("local ci: bad JSON, bad frontmatter, a broken link and a syntax error each fail",
+          not any(r.ok for r in res.values()) and "bad.json" in res["json"].detail and "name must be" in res["skill"].detail
+          and "nope.md" in res["links"].detail and "bad.py" in res["compile"].detail)
+check("local ci: a skill change without a changelog entry fails", lc.changelog_rule(["scripts/capacity.py"])[0] is False)
+check("local ci: a skill change with its changelog entry passes", lc.changelog_rule(["scripts/capacity.py", "CHANGELOG.md"])[0] is True)
+check("local ci: docs-only and ci-only changes need no changelog", lc.changelog_rule(["README.md", "ci/local_ci.py"])[0] is True)
+with tempfile.TemporaryDirectory() as td:
+    c2 = make_repo(td, {"x.py": "a\n"})
+    c2.shell = FakeShell({("git", "ls-files"): (0, "scripts/__pycache__/x.pyc\nx.py\n", "")})
+    check("local ci: tracked build artefacts fail the hygiene check", not lc.check_hygiene(c2).ok)
+    c3 = make_repo(td, {"y.md": "<<<<<<< HEAD\nx\n"})
+    c3.shell = FakeShell({("git", "ls-files"): (0, "y.md\n", "")})
+    check("local ci: conflict markers fail the hygiene check", not lc.check_hygiene(c3).ok)
+check("local ci: the real repo passes the quick checks (run as the CLI)",
+      subprocess.run([PY, os.path.join(ROOT, "ci", "local_ci.py"), "check", "--only", "compile", "json", "skill", "links"], capture_output=True, text=True).returncode == 0)
+
+ok_checks = [("a", lambda c: lc.Result("a", True, "fine"))]
+bad_checks = [("a", lambda c: lc.Result("a", False, "broken")), ("b", lambda c: 1 / 0)]
+check("local ci: a crashing check counts as a failure", not lc.run_checks(lc.Context(ROOT, FakeShell()), bad_checks)[1].ok)
+
+
+def pr_ctx(branch="feature/x", dirty="", pr_exists=False):
+    sh = FakeShell({("git", "rev-parse", "--abbrev-ref"): (0, branch + "\n", ""), ("git", "status", "--porcelain"): (0, dirty, ""),
+                    ("git", "log"): (0, "My change\n", ""), ("gh", "pr", "view"): (0 if pr_exists else 1, "{}", ""),
+                    ("gh", "pr", "create"): (0, "https://example.test/pr/9\n", "")})
+    return lc.Context(ROOT, sh)
+
+
+quiet = lambda *_: None
+c = pr_ctx("main")
+check("pr flow: refuses on main and does nothing else", lc.pr_flow(c, ok_checks, out=quiet) == 1 and not c.shell.ran("git", "push"))
+c = pr_ctx(dirty=" M file.py\n")
+check("pr flow: refuses with uncommitted changes", lc.pr_flow(c, ok_checks, out=quiet) == 1 and not c.shell.ran("git", "push"))
+c = pr_ctx()
+check("pr flow: failing checks mean no push and no PR", lc.pr_flow(c, bad_checks, out=quiet) == 1 and not c.shell.ran("git", "push") and not c.shell.ran("gh", "pr", "create"))
+c = pr_ctx()
+rc = lc.pr_flow(c, ok_checks, out=quiet)
+create = next(call for call in c.shell.calls if call[:3] == ["gh", "pr", "create"])
+check("pr flow: passing checks push the branch, then open the PR with the results and the git subject as title",
+      rc == 0 and c.shell.ran("git", "push", "-u", "origin", "feature/x") and "Local CI passed" in create[create.index("--body") + 1]
+      and create[create.index("--title") + 1] == "My change")
+c = pr_ctx(pr_exists=True)
+check("pr flow: an existing PR is not duplicated", lc.pr_flow(c, ok_checks, out=quiet) == 0 and not c.shell.ran("gh", "pr", "create"))
+
+
+def merge_ctx(head="abc", state="OPEN", dirty=""):
+    sh = FakeShell({("gh", "pr", "view"): (0, json.dumps({"state": state, "headRefOid": "abc", "title": "T"}), ""),
+                    ("git", "rev-parse", "HEAD"): (0, head + "\n", ""), ("git", "status", "--porcelain"): (0, dirty, "")})
+    return lc.Context(ROOT, sh)
+
+
+c = merge_ctx(head="zzz")
+check("merge flow: refuses when the checked-out commit is not the PR head", lc.merge_flow(c, ok_checks, 7, True, out=quiet) == 1 and not c.shell.ran("gh", "pr", "merge"))
+c = merge_ctx(state="MERGED")
+check("merge flow: refuses a PR that is not open", lc.merge_flow(c, ok_checks, 7, True, out=quiet) == 1 and not c.shell.ran("gh", "pr", "merge"))
+c = merge_ctx()
+check("merge flow: failing checks mean no merge", lc.merge_flow(c, bad_checks, 7, True, out=quiet) == 1 and not c.shell.ran("gh", "pr", "merge"))
+c = merge_ctx()
+check("merge flow: answering no means no merge", lc.merge_flow(c, ok_checks, 7, False, confirm=lambda _: "n", out=quiet) == 1 and not c.shell.ran("gh", "pr", "merge"))
+c = merge_ctx()
+check("merge flow: answering yes merges with a merge commit and updates main",
+      lc.merge_flow(c, ok_checks, 7, False, confirm=lambda _: "y", out=quiet) == 0 and c.shell.ran("gh", "pr", "merge", "7", "--merge") and c.shell.ran("git", "pull", "origin", "main"))
+
+ci_dir = os.path.join(ROOT, ".github", "workflows", "ci.yml")
+wf = open(ci_dir, encoding="utf-8").read()
+check("workflow: GitHub CI is off (manual trigger only) and runs the local CI script",
+      "workflow_dispatch:" in wf and not any(ln.strip().startswith(("pull_request:", "push:")) for ln in wf.splitlines()) and "ci/local_ci.py check" in wf)
+
 sys.exit(1 if check.failed else 0)

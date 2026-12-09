@@ -89,6 +89,10 @@ Planted-problem fixtures must be found, well-configured fixtures must produce no
 - Capacity numbers and thresholds are rules of thumb. Load-test before relying on them.
 - Support dates for runtimes and frameworks are looked up at review time, not hard-coded.
 
+## Development
+
+Work happens on a branch and goes through a pull request. GitHub CI is off for now; the same checks run locally with `python ci/local_ci.py check`, and `ci/local_ci.py pr` and `merge` gate opening and merging a PR on them. See [ci/README.md](ci/README.md).
+
 ## License
 
 [MIT](LICENSE)

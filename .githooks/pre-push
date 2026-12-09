@@ -1,0 +1,5 @@
+#!/bin/sh
+# Optional: run the fast local checks before every push.
+# Enable once per clone with:  git config core.hooksPath .githooks
+# The full suite (tests) is skipped here to keep pushes quick; `ci/local_ci.py pr` runs everything.
+exec python ci/local_ci.py check --skip tests
