@@ -20,7 +20,10 @@ CLASS_RE = re.compile(r"^\s*(?:(?:public|internal|private|protected|static|abstr
                       r"class\s+([A-Z]\w*)", re.M)
 TOKEN_RE = re.compile(r"[A-Za-z_]\w*")
 # Found by name from outside the code: entry points, framework discovery, DI by annotation.
-EXEMPT_NAME = re.compile(r"^(Program|Startup|Application|App|Main)$|(Controller|Config|Configuration|Module|Hub|Migration|Test|Tests|Exception|Error)$")
+EXEMPT_NAME = re.compile(r"^(Program|Startup|Application|App|Main)$|(Controller|Config|Configuration|Module|Hub|Migration|Test|Tests|Exception|Error"
+                         r"|Extensions?|ModelSnapshot|Activity|Fragment|Receiver)$")
+# Found by tooling or the platform through a base type, not by name.
+DISCOVERED_BASE = re.compile(r"\b(IDesignTimeDbContextFactory|Migration|ModelSnapshot|Activity|Fragment|BroadcastReceiver|IHostedService|BackgroundService)\b")
 EXEMPT_FILE = {"models.py", "admin.py", "apps.py", "forms.py", "serializers.py", "urls.py", "settings.py", "__init__.py"}
 ANNOTATED = re.compile(r"@(Component|Service|Repository|Configuration|RestController|Controller|Entity|SpringBootApplication"
                        r"|Injectable|NgModule|Directive|Pipe|Transactional|Scheduled)\b|\[(ApiController|Table)\b")
@@ -29,12 +32,13 @@ ANNOTATED = re.compile(r"@(Component|Service|Repository|Configuration|RestContro
 def is_test(rel):
     parts = rel.lower().split("/")
     name = rel.split("/")[-1]
-    return any(d in TEST_DIRS for d in parts[:-1]) or bool(re.search(r"(^test_|_test\.py$|\.(test|spec)\.[jt]sx?$|(Tests?|IT)\.(java|kt|cs)$|^locustfile)", name))
+    in_test_project = any(d.endswith((".tests", ".test", "tests")) for d in parts[:-1])
+    return in_test_project or any(d in TEST_DIRS for d in parts[:-1]) or bool(re.search(r"(^test_|_test\.py$|\.(test|spec)\.[jt]sx?$|(Tests?|IT)\.(java|kt|cs)$|^locustfile)", name))
 
 
 def find(root):
     root = os.path.abspath(root)
-    files = {}
+    files, test_files = {}, {}
     for dp, dns, fns in os.walk(root):
         dns[:] = [d for d in dns if d not in SKIP_DIRS]
         for fn in fns:
@@ -42,15 +46,14 @@ def find(root):
                 continue
             full = os.path.join(dp, fn)
             rel = os.path.relpath(full, root).replace(os.sep, "/")
-            if is_test(rel):
-                continue
             try:
                 with open(full, encoding="utf-8", errors="ignore") as f:
-                    files[rel] = f.read(MAX_READ)
+                    (test_files if is_test(rel) else files)[rel] = f.read(MAX_READ)
             except OSError:
                 pass
     tokens = {rel: TOKEN_RE.findall(t) for rel, t in files.items()}
     sets = {rel: set(t) for rel, t in tokens.items()}
+    test_sets = [set(TOKEN_RE.findall(t)) for t in test_files.values()]
     out = []
     for rel, text in files.items():
         if os.path.basename(rel).lower() in EXEMPT_FILE:
@@ -64,11 +67,20 @@ def find(root):
             above = "\n".join(lines[max(0, line_no - 4):line_no])
             if ANNOTATED.search(above):
                 continue
+            declaration = lines[line_no - 1]
+            if re.search(r"\bstatic\b", declaration) and "(this " in text:
+                continue  # extension methods are called on a value, never through the class name
+            if DISCOVERED_BASE.search(declaration) or (line_no < len(lines) and DISCOVERED_BASE.search(lines[line_no])
+                                                       and ":" in declaration[declaration.find(name):]):
+                continue
             if tokens[rel].count(name) > 1:
                 continue  # used elsewhere in its own file (a constructor, a type argument, a call)
             if any(name in s for other, s in sets.items() if other != rel):
                 continue
-            out.append({"name": name, "file": rel, "line": line_no})
+            entry = {"name": name, "file": rel, "line": line_no}
+            if any(name in s for s in test_sets):
+                entry["only_in_tests"] = True  # a test aid or dead code: the test project is the only user
+            out.append(entry)
     return sorted(out, key=lambda d: (d["file"], d["line"]))
 
 

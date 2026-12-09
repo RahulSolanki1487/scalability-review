@@ -36,13 +36,21 @@ def flag(body, key):
     return None if not m else m.group(1).lower() == "true"
 
 
+def flag_state(body, key):
+    """True or False when the template says so, "unknown" when the value comes from a parameter, None when the key is absent."""
+    on = flag(body, key)
+    if on is not None:
+        return on
+    return "unknown" if re.search(rf"\b{key}\s*[:=]", body) else None
+
+
 def parse_bicep(text):
     f = new_facts("azure")
-    for m, body in blocks(text, re.compile(r"^resource\s+\w+\s+'([^'@]+)@[^']*'", re.M)):
-        kind = m.group(1).lower()
+    for m, body in blocks(text, re.compile(r"^resource\s+(\w+)\s+'([^'@]+)@[^']*'", re.M)):
+        kind = m.group(2).lower()
         if kind == "microsoft.web/serverfarms":
             sku = re.search(r"sku\s*:\s*\{[^}]*name\s*:\s*'([^']+)'", body)
-            f["compute"].append({"resource": "app service plan", "sku": sku.group(1) if sku else None,
+            f["compute"].append({"resource": f"app service plan {m.group(1)}", "sku": sku.group(1) if sku else None,
                                  "instances": num(body, "capacity")})
         elif kind == "microsoft.web/sites":
             f["health_check"] = bool(re.search(r"healthCheckPath\s*:", body)) and flag(body, "alwaysOn") is not False
@@ -53,7 +61,7 @@ def parse_bicep(text):
             tier = re.search(r"tier\s*:\s*'([^']+)'", body)
             f["database"].append({"resource": "azure sql database", "sku": sku.group(1) if sku else None,
                                   "small": bool(SMALL_DB.search((tier.group(1) if tier else "") + " " + (sku.group(1) if sku else ""))),
-                                  "redundant": flag(body, "zoneRedundant") is True, "backups": None})
+                                  "redundant": flag_state(body, "zoneRedundant"), "backups": None})
         elif kind == "microsoft.storage/storageaccounts":
             if flag(body, "allowBlobPublicAccess") is True:
                 f["public"].append("storage account allows public blob access")
@@ -64,13 +72,13 @@ def parse_bicep(text):
 
 def parse_terraform(text):
     f = new_facts("aws")
-    for m, body in blocks(text, re.compile(r'^resource\s+"(\w+)"\s+"[^"]+"', re.M)):
+    for m, body in blocks(text, re.compile(r'^resource\s+"(\w+)"\s+"([^"]+)"', re.M)):
         kind = m.group(1)
         if kind == "aws_instance":
             t = re.search(r'instance_type\s*=\s*"([^"]+)"', body)
-            f["compute"].append({"resource": "ec2 instance", "sku": t.group(1) if t else None, "instances": 1})
+            f["compute"].append({"resource": f"ec2 instance {m.group(2)}", "sku": t.group(1) if t else None, "instances": 1})
         elif kind == "aws_ecs_service":
-            f["compute"].append({"resource": "ecs service", "sku": None, "instances": num(body, "desired_count")})
+            f["compute"].append({"resource": f"ecs service {m.group(2)}", "sku": None, "instances": num(body, "desired_count")})
         elif kind == "aws_autoscaling_group":
             lo, hi = num(body, "min_size"), num(body, "max_size")
             f["compute"].append({"resource": "auto scaling group", "sku": None, "instances": lo})
@@ -84,7 +92,7 @@ def parse_terraform(text):
             cls = re.search(r'instance_class\s*=\s*"([^"]+)"', body)
             f["database"].append({"resource": "rds instance", "sku": cls.group(1) if cls else None,
                                   "small": bool(cls and SMALL_DB.search(cls.group(1))),
-                                  "redundant": flag(body, "multi_az") is True, "backups": num(body, "backup_retention_period")})
+                                  "redundant": flag_state(body, "multi_az"), "backups": num(body, "backup_retention_period")})
             if flag(body, "publicly_accessible") is True:
                 f["public"].append("database is publicly accessible")
         elif kind in ("aws_s3_bucket_acl", "aws_s3_bucket"):
@@ -95,7 +103,14 @@ def parse_terraform(text):
     return f
 
 
-PARSERS = {".bicep": parse_bicep, ".tf": parse_terraform}
+def parse_bicepparam(text):
+    """A .bicepparam file picks values for a template (a size profile, an environment): record them as facts."""
+    f = new_facts("azure")
+    f["parameters"] = dict(re.findall(r"^param\s+(\w+)\s*=\s*'?([^'\s/]+)'?", text, re.M))
+    return f
+
+
+PARSERS = {".bicep": parse_bicep, ".tf": parse_terraform, ".bicepparam": parse_bicepparam}
 
 
 def new_facts(provider):
@@ -104,7 +119,7 @@ def new_facts(provider):
 
 
 def merge(parts):
-    out = {"files": [], "providers": [], "compute": [], "database": [], "public": [],
+    out = {"files": [], "providers": [], "compute": [], "database": [], "public": [], "parameters": {},
            "autoscale": False, "health_check": None, "monitoring": False}
     for rel, f in parts:
         out["files"].append(rel)
@@ -112,6 +127,8 @@ def merge(parts):
             out["providers"].append(f["provider"])
         for k in ("compute", "database", "public"):
             out[k] += f[k]
+        if f.get("parameters"):
+            out["parameters"][rel] = f["parameters"]
         out["autoscale"] = out["autoscale"] or f["autoscale"]
         out["monitoring"] = out["monitoring"] or f["monitoring"]
         if f["health_check"] is not None:
@@ -139,7 +156,7 @@ def rule_db_tier(f):
 
 
 def rule_db_ha(f):
-    return [("IAC-DBHA", f"{d['resource']} is not zone redundant / multi-AZ") for d in f["database"] if not d["redundant"]]
+    return [("IAC-DBHA", f"{d['resource']} is not zone redundant / multi-AZ") for d in f["database"] if d["redundant"] in (False, None)]
 
 
 def rule_backup(f):
@@ -179,7 +196,8 @@ def collect(root):
     facts = merge(parts)
     # Hints are reported against the first IaC file: the facts are merged across files.
     facts["hints"] = [{"id": i, "file": facts["files"][0], "text": t} for rule in RULES for i, t in rule(facts)]
-    facts["note"] = "Candidates from text heuristics: modules, loops and parameters are not followed. Read the template before reporting."
+    facts["note"] = ("Candidates from text heuristics: modules, loops and parameters are not followed. A value that comes from a parameter or a "
+                     "profile variable is unknown (see `parameters` for what the .bicepparam files select). Read the template before reporting.")
     return facts
 
 
